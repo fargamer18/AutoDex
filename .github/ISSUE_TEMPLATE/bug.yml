@@ -1,0 +1,21 @@
+name: Bug report
+description: Something in the app or server does not work
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Please don't include passwords, tokens, invitation codes, or photos showing people or readable number plates."
+  - type: input
+    id: version
+    attributes: {label: App version, description: "Me screen, e.g. 0.1.0-alpha (100)"}
+    validations: {required: true}
+  - type: input
+    id: phone
+    attributes: {label: Phone and Android version, placeholder: "e.g. Galaxy A55, Android 15"}
+  - type: textarea
+    id: what
+    attributes: {label: What happened, description: Steps to reproduce, what you expected, what you saw}
+    validations: {required: true}
+  - type: textarea
+    id: msg
+    attributes: {label: Error message, description: Exact text of any message, if shown}

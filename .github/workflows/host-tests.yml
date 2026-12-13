@@ -1,0 +1,19 @@
+# Manual only: Actions minutes on a private repository are a limited free allowance. No secrets are used, and the signing
+# key never goes to GitHub, since release APKs are built and signed locally (android/build-release.sh).
+name: host tests
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: cargo test --locked
+        working-directory: server
+      - run: cargo test --locked
+        working-directory: core
+      - run: cargo test --locked
+        working-directory: native

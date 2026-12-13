@@ -1,0 +1,7 @@
+# TLS and certificate renewal. Replace the host name.
+autodex.example {
+	request_body {
+		max_size 13MB
+	}
+	reverse_proxy 127.0.0.1:8420
+}

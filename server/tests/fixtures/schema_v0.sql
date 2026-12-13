@@ -1,0 +1,57 @@
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE COLLATE NOCASE, password_hash TEXT NOT NULL,
+  is_moderator INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL
+) STRICT;
+-- Only the SHA-256 of a session token is stored; a database leak does not leak sessions.
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash BLOB PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);
+CREATE TABLE IF NOT EXISTS vehicles (
+  id TEXT PRIMARY KEY, make TEXT NOT NULL, model TEXT NOT NULL, generation TEXT NOT NULL,
+  year_from INTEGER, year_to INTEGER, body TEXT NOT NULL
+) STRICT;
+-- Every spec carries its source so unsourced numbers cannot slip in.
+CREATE TABLE IF NOT EXISTS specs (
+  vehicle_id TEXT NOT NULL REFERENCES vehicles(id), key TEXT NOT NULL, value TEXT NOT NULL, source TEXT NOT NULL,
+  PRIMARY KEY (vehicle_id, key)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS variants (
+  id TEXT PRIMARY KEY, vehicle_id TEXT NOT NULL REFERENCES vehicles(id), name TEXT NOT NULL
+) STRICT;
+CREATE TABLE IF NOT EXISTS rarity (
+  vehicle_id TEXT NOT NULL REFERENCES vehicles(id), region TEXT NOT NULL, tier INTEGER NOT NULL CHECK (tier BETWEEN 1 AND 5),
+  PRIMARY KEY (vehicle_id, region)
+) STRICT, WITHOUT ROWID;
+-- No photo, no GPS, no device data. region is a coarse user-chosen market, not a position.
+CREATE TABLE IF NOT EXISTS sightings (
+  id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  region TEXT NOT NULL, created_at INTEGER NOT NULL, predictions TEXT NOT NULL, known INTEGER NOT NULL,
+  vehicle_id TEXT REFERENCES vehicles(id), variant_id TEXT REFERENCES variants(id), claimed_at INTEGER
+) STRICT;
+CREATE INDEX IF NOT EXISTS sightings_user ON sightings(user_id, vehicle_id);
+CREATE TABLE IF NOT EXISTS photo_hashes (
+  sighting_id INTEGER NOT NULL REFERENCES sightings(id) ON DELETE CASCADE, dhash INTEGER NOT NULL, created_at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX IF NOT EXISTS photo_hashes_sighting ON photo_hashes(sighting_id);
+CREATE INDEX IF NOT EXISTS photo_hashes_time ON photo_hashes(created_at, dhash, sighting_id);
+-- Append-only ledger. XP is always a SUM over this table; clients never send an amount.
+CREATE TABLE IF NOT EXISTS xp_events (
+  id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  amount INTEGER NOT NULL, reason TEXT NOT NULL, created_at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX IF NOT EXISTS xp_user ON xp_events(user_id, created_at, amount);
+CREATE TABLE IF NOT EXISTS user_achievements (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, key TEXT NOT NULL, earned_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, key)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS friends (
+  requester INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, addressee INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  accepted INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (requester, addressee), CHECK (requester <> addressee)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS friends_addressee ON friends(addressee);
+CREATE TABLE IF NOT EXISTS corrections (
+  id INTEGER PRIMARY KEY, sighting_id INTEGER NOT NULL UNIQUE REFERENCES sightings(id) ON DELETE CASCADE,
+  vehicle_id TEXT REFERENCES vehicles(id), note TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected')),
+  reviewed_by INTEGER REFERENCES users(id) ON DELETE SET NULL, created_at INTEGER NOT NULL
+) STRICT;

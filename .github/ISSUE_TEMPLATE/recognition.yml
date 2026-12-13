@@ -1,0 +1,24 @@
+name: Wrong recognition
+description: AutoDex named the wrong car, or did not recognise a supported one
+labels: [recognition]
+body:
+  - type: markdown
+    attributes:
+      value: "Supported cars are listed in the README. Photos sent here are never used for training. Attach one only if no person and no readable number plate is visible."
+  - type: input
+    id: actual
+    attributes: {label: The car it really was, placeholder: "e.g. Porsche 911 (993)"}
+    validations: {required: true}
+  - type: input
+    id: answer
+    attributes: {label: What AutoDex said, placeholder: "e.g. Porsche 911 (964), or Not recognised"}
+    validations: {required: true}
+  - type: dropdown
+    id: conditions
+    attributes:
+      label: Conditions
+      multiple: true
+      options: [Daylight, Night, Rain or glare, Far away, Partly hidden, Side view, Front or rear view, Modified or wrapped car]
+  - type: input
+    id: version
+    attributes: {label: App and model version, description: "Me screen"}

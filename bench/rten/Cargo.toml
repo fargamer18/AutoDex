@@ -1,0 +1,12 @@
+[package]
+name = "bench-rten"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+rten = "0.28"
+rten-tensor = "0.28"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

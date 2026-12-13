@@ -1,0 +1,38 @@
+[Unit]
+Description=AutoDex API
+After=network.target
+
+[Service]
+ExecStart=/opt/autodex/autodex-server
+Environment=AUTODEX_DB=/var/lib/autodex/autodex.db AUTODEX_CATALOG=/opt/autodex/taxonomy AUTODEX_MODEL_DIR=/opt/autodex/model AUTODEX_TRUST_PROXY=1 AUTODEX_REQUIRE_INVITE=1
+DynamicUser=yes
+StateDirectory=autodex
+MemoryMax=400M
+Restart=on-failure
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6
+SystemCallFilter=@system-service
+CapabilityBoundingSet=
+# Further confinement: no JIT anywhere in the process (pure Rust + SQLite), so W+X memory is never needed.
+MemoryDenyWriteExecute=yes
+LockPersonality=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Empty in release builds. build.sh fills it from DEV_SERVER for a development build. -->
+<resources><string name="dev_server" translatable="false"></string><bool name="release">false</bool></resources>

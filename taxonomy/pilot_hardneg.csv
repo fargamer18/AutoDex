@@ -1,0 +1,19 @@
+id,category,confused_with
+hn-lexus-lx-j100,Lexus LX (J100),toyota-land-cruiser-j100
+hn-lexus-lx-j310,Lexus LX (J310),toyota-land-cruiser-j300
+hn-prado-j90,Toyota Land Cruiser Prado (J90),toyota-land-cruiser-j100
+hn-prado-j120,Toyota Land Cruiser Prado (J120),toyota-land-cruiser-j200
+hn-land-cruiser-j250,Toyota Land Cruiser (J250),toyota-land-cruiser-j300
+hn-land-cruiser-j60,Toyota Land Cruiser (J60),toyota-land-cruiser-j70
+hn-nissan-patrol-160,Nissan Patrol (160),nissan-patrol-y60
+hn-porsche-986,Porsche 986,porsche-911-993
+hn-porsche-987,Porsche 987,porsche-911-991
+hn-porsche-982,Porsche 982,porsche-911-992
+hn-porsche-996,Porsche 996,porsche-911-993
+hn-porsche-997,Porsche 997,porsche-911-991
+hn-bmw-e21,BMW E21,bmw-3-series-e30
+hn-bmw-e90,BMW E90,bmw-3-series-e46
+hn-camry-xv30,Toyota Camry (XV30),toyota-camry-xv40
+hn-mustang-iv,Ford Mustang IV,ford-mustang-v
+hn-mustang-vii,Ford Mustang VII,ford-mustang-vi
+hn-lamborghini-murcielago,Lamborghini Murciélago,lamborghini-aventador

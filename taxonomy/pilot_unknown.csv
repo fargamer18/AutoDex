@@ -1,0 +1,16 @@
+id,make,model,generation,year_from,year_to,body,category
+val-isuzu-d-max,Isuzu,D-Max,,,,pickup,Isuzu D-Max
+val-nissan-altima-l33,Nissan,Altima,L33,,,sedan,Nissan Altima (L33)
+val-vw-golf-vii,Volkswagen,Golf,VII,,,hatch,Volkswagen Golf VII
+val-audi-r8,Audi,R8,,,,coupe,Audi R8
+val-bmw-e36,BMW,3 Series,E36,,,sedan,BMW E36
+val-porsche-cayenne,Porsche,Cayenne,,,,suv,Porsche Cayenne
+test-lexus-lx-j200,Lexus,LX,J200,,,suv,Lexus LX (J200)
+test-tesla-model-3,Tesla,Model 3,,,,sedan,Tesla Model 3
+test-chevrolet-camaro,Chevrolet,Camaro,,,,coupe,Chevrolet Camaro
+test-land-rover-defender,Land Rover,Defender,L663,,,suv,Land Rover Defender (L663)
+test-hyundai-accent,Hyundai,Accent,,,,sedan,Hyundai Accent
+test-mercedes-s-w222,Mercedes-Benz,S-Class,W222,,,sedan,Mercedes-Benz W222
+test-bmw-f30,BMW,3 Series,F30,,,sedan,BMW F30
+test-land-cruiser-prado-j150,Toyota,Land Cruiser Prado,J150,,,suv,Toyota Land Cruiser Prado (J150)
+test-porsche-981,Porsche,Boxster/Cayman,981,,,coupe,Porsche 981

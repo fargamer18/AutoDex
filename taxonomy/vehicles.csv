@@ -1,0 +1,25 @@
+id,make,model,generation,year_from,year_to,body,category
+toyota-land-cruiser-j70,Toyota,Land Cruiser,J70,1984,,suv,Toyota Land Cruiser (J70)
+toyota-land-cruiser-j80,Toyota,Land Cruiser,J80,1990,1997,suv,Toyota Land Cruiser (J80)
+toyota-land-cruiser-j100,Toyota,Land Cruiser,J100,1998,2007,suv,Toyota Land Cruiser (J100)
+toyota-land-cruiser-j200,Toyota,Land Cruiser,J200,2007,2021,suv,Toyota Land Cruiser (J200)
+toyota-land-cruiser-j300,Toyota,Land Cruiser,J300,2021,,suv,Toyota Land Cruiser (J300)
+nissan-patrol-y60,Nissan,Patrol,Y60,1987,1997,suv,Nissan Patrol (Y60)
+nissan-patrol-y61,Nissan,Patrol,Y61,1997,2024,suv,Nissan Patrol (Y61)
+nissan-patrol-y62,Nissan,Patrol,Y62,2010,2026,suv,Nissan Patrol (Y62)
+toyota-camry-xv40,Toyota,Camry,XV40,2006,2011,sedan,Toyota Camry (XV40)
+toyota-camry-xv50,Toyota,Camry,XV50,2011,2017,sedan,Toyota Camry (XV50)
+toyota-camry-xv70,Toyota,Camry,XV70,2017,2024,sedan,Toyota Camry (XV70)
+ford-mustang-i,Ford,Mustang,I,1964,1973,coupe,Ford Mustang I
+ford-mustang-v,Ford,Mustang,V,2004,2014,coupe,Ford Mustang V
+ford-mustang-vi,Ford,Mustang,VI,2014,2023,coupe,Ford Mustang VI
+bmw-3-series-e30,BMW,3 Series,E30,1982,1994,sedan,BMW E30
+bmw-3-series-e46,BMW,3 Series,E46,1997,2006,sedan,BMW E46
+bmw-3-series-g20,BMW,3 Series,G20,2018,2026,sedan,BMW G20
+porsche-911-964,Porsche,911,964,1989,1993,coupe,Porsche 964
+porsche-911-993,Porsche,911,993,1994,1998,coupe,Porsche 993
+porsche-911-991,Porsche,911,991,2011,2019,coupe,Porsche 991
+porsche-911-992,Porsche,911,992,2019,,coupe,Porsche 992
+mercedes-g-class-w463,Mercedes-Benz,G-Class,W463,1990,2018,suv,Mercedes-Benz W463
+lamborghini-aventador,Lamborghini,Aventador,Aventador,2011,2022,coupe,Lamborghini Aventador
+ferrari-458,Ferrari,458,458,2009,2015,coupe,Ferrari 458

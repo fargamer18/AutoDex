@@ -1,0 +1,23 @@
+[package]
+name = "autodex-native"
+version = "0.1.0"
+edition = "2024"
+
+# libautodex.so for the Android app (loaded with System.loadLibrary, called through JNI). Never an executable.
+[lib]
+name = "autodex"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+autodex-core = { path = "../core" }
+serde_json = "1"
+
+# Inference in an unoptimised build takes seconds per photo; tests build dependencies optimised.
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "unwind" # panics are caught at the JNI boundary and become Java exceptions
