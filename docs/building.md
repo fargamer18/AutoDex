@@ -7,7 +7,7 @@
 | Android platform | android-36 `android.jar` | `ANDROID_JAR` |
 | Kotlin compiler | kotlinc, `KOTLIN_HOME` | JVM target 17, only kotlin-stdlib is shipped |
 | JDK | 17 or newer | keytool, `-Xcheck:jni` host tests |
-| NDK | not installed | needed only for `libautodex.so` on Android (docs/security-hardening.md §10) |
+| NDK | not installed | needed only for `libautodex.so` on Android (reports/security-hardening.md §10) |
 
 ## Server
 

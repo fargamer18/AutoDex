@@ -1,0 +1,9 @@
+{
+  "method": "GET",
+  "path": "/v1/mod/corrections",
+  "response": {
+    "error": "forbidden"
+  },
+  "route": "/v1/mod/corrections",
+  "status": 403
+}

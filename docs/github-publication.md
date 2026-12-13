@@ -31,17 +31,25 @@ check, file-name check): clean.
 `.gitignore` additions: release outputs (`android/dist/`, `*.apk`, `*.aab`), key and certificate files (`*.jks`, `*.p12`,
 `*.pem`, `*.key`, `password`), `.env*`, SQLite files, and weight formats (`*.safetensors`, `*.pth`, `*.ckpt`, `*.npz`).
 
-## Keeping the two repositories in step
+## Keeping the two repositories in step (updated 2026-12-14)
 
-Work continues in `~/autodex`. To publish, copy the changed tracked files into `~/autodex-publish`, review `git diff`, and
-commit there under the no-reply identity (it is set in that repository's `.git/config`). Then use a plain `git push`. Before
-each push, run the scan in "Pre-push check" below. Never push `~/autodex` itself, and never force-push.
+Work continues in `~/autodex`; contributors work on GitHub branches and pull requests. `ops/publish.sh` (docs/DEVELOPMENT.md)
+moves changes between the two:
 
-### Pre-push check
+- `import` fast-forwards the publication clone to GitHub `main` and copies contributors' changes into the development
+  repository, except files the owner also changed since the last sync; those are listed as unresolved, merged by hand and
+  marked with `resolved`. `export` refuses while any remain.
+- `export` refuses while GitHub has commits that were not imported, and copies a file only if the publication copy is still the
+  one from the last sync. It then runs the scan below.
+- `push` is a plain `git push` (never `--force`): GitHub itself refuses anything that would overwrite contributors' commits.
 
-    git grep -nIE '<personal email>|/home/|192\.168\.|ghp_|github_pat_|BEGIN [A-Z ]*PRIVATE' ; git ls-files | grep -iE 'jks|keystore|\.env|\.db$|\.onnx|\.apk'
+The sync state (last synced commit on each side) lives in the publication clone's `.git/`, never in the repository.
 
-Both must print nothing. Replace `<personal email>` with your real address, typed locally and never committed.
+### Pre-push scan (run by `ops/publish.sh export` and `push`)
+
+`tools/guard.sh all` (weights, data, keys, photos, secrets, home paths), plus a search for the owner's email address and home
+path, both read from local configuration at run time so they are never written into a file, plus a check that no new commit
+carries the owner's address.
 
 ## Licensing
 

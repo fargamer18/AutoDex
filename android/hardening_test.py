@@ -1,5 +1,5 @@
-"""Regression tests for the 2026-12-13 audit fixes (docs/audit-2026-12-13.md, 1 to 16) and the hardening that followed
-(docs/security-hardening.md), on the Android emulator. PREPARED, NOT YET RUN: the emulator was off limits during training.
+"""Regression tests for the 2026-12-13 audit fixes (reports/audit-2026-12-13.md, 1 to 16) and the hardening that followed
+(reports/security-hardening.md), on the Android emulator. PREPARED, NOT YET RUN: the emulator was off limits during training.
 
 Run after autodex-distill has finished, with a server built from this commit (the emulator backend uses the release binary):
     cargo build --release --manifest-path server/Cargo.toml

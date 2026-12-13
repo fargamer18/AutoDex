@@ -1,0 +1,15 @@
+{
+  "method": "GET",
+  "path": "/v1/me",
+  "response": {
+    "level": 2,
+    "moderator": false,
+    "region": "gcc",
+    "region_change_after": 1797807838,
+    "unique_vehicles": 1,
+    "username": "alice",
+    "xp": 120
+  },
+  "route": "/v1/me",
+  "status": 200
+}

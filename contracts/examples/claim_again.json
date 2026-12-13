@@ -1,0 +1,12 @@
+{
+  "method": "POST",
+  "path": "/v1/sightings/1/claim",
+  "request": {
+    "vehicle_id": "bmw-3-series-e30"
+  },
+  "response": {
+    "error": "already claimed"
+  },
+  "route": "/v1/sightings/{id}/claim",
+  "status": 409
+}

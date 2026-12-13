@@ -1,6 +1,6 @@
 # Security hardening, 2026-12-13 (second pass)
 
-Follows `docs/audit-2026-12-13.md`. Approved by the owner: delete account data on logout, and encrypt the session token with
+Follows `reports/audit-2026-12-13.md`. Approved by the owner: delete account data on logout, and encrypt the session token with
 the Android Keystore. The distillation run was not touched. Tests were built in a separate target directory at `nice 19`,
 and the emulator was not started.
 

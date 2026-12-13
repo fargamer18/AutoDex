@@ -1,0 +1,21 @@
+# Runs tools/guard.sh on every pull request: about 10 seconds of the free Actions allowance per run. No secrets are used.
+# It fails when a PR adds weights, data, photos, keys or secrets, or touches a frozen/sealed file without the
+# "owner-approved" label (docs/CONTRIBUTING rules). The heavier Rust tests stay manual (host-tests.yml).
+name: guard
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+permissions:
+  contents: read
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0, persist-credentials: false}
+      - name: guard
+        env:
+          AUTODEX_OWNER_APPROVED: ${{ contains(github.event.pull_request.labels.*.name, 'owner-approved') && '1' || '0' }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: tools/guard.sh range "$BASE"

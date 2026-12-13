@@ -2,6 +2,15 @@
 
 Version codes rise by one with every release (`android/version.properties`). Each release lists what was tested, and where.
 
+## Unreleased (development only, no app change)
+
+- Collaboration workspace: AGENTS.md / CLAUDE.md, onboarding, development, API, ML, deployment, catalogue and known-issues
+  documents; documents moved under `docs/` and `reports/`.
+- Server: development fake model (`AUTODEX_FAKE_MODEL=1`, loopback only) and an API contract test against
+  `contracts/examples/`. No change to any route or response.
+- `dev/` tools (fake-model server, seed data, mock API server), `tools/guard.sh` with a pre-commit hook and a PR check,
+  `ops/publish.sh` for the owner's publication sync.
+
 ## 0.1.0-alpha (version code 100), unreleased draft
 
 First private beta build.
@@ -19,7 +28,7 @@ First private beta build.
 - Logout warns, deletes the account's photos from the phone, and revokes the session on the server (retried if offline).
 - Release builds: HTTPS only, not debuggable, reproducible, signed with the release key.
 - Server: rate limits, at most 10 sessions per account, daily XP cap, 3 paid catches of one car per day, duplicate-photo index,
-  account-bound region. Details: docs/audit-2026-12-13.md, docs/security-hardening.md.
+  account-bound region. Details: reports/audit-2026-12-13.md, reports/security-hardening.md.
 
 ### Tested
 - Host: server (6 unit, 23 API tests), core, native (Rust tests and JNI on a host JVM, 19 checks), app policy tests.

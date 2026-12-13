@@ -1,0 +1,13 @@
+{
+  "method": "PUT",
+  "path": "/v1/me/region",
+  "request": {
+    "region": "gcc"
+  },
+  "response": {
+    "region": "gcc",
+    "region_change_after": 1797807838
+  },
+  "route": "/v1/me/region",
+  "status": 200
+}

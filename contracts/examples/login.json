@@ -1,0 +1,13 @@
+{
+  "method": "POST",
+  "path": "/v1/auth/login",
+  "request": {
+    "password": "correct horse battery",
+    "username": "bob"
+  },
+  "response": {
+    "token": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "route": "/v1/auth/login",
+  "status": 200
+}

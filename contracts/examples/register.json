@@ -1,0 +1,13 @@
+{
+  "method": "POST",
+  "path": "/v1/auth/register",
+  "request": {
+    "password": "correct horse battery",
+    "username": "alice"
+  },
+  "response": {
+    "token": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "route": "/v1/auth/register",
+  "status": 201
+}

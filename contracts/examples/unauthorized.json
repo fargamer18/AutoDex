@@ -1,0 +1,9 @@
+{
+  "method": "GET",
+  "path": "/v1/me",
+  "response": {
+    "error": "authentication required"
+  },
+  "route": "/v1/me",
+  "status": 401
+}

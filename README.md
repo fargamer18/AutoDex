@@ -3,8 +3,23 @@
 Photograph real cars, identify them with a small model trained for the purpose, and collect them in a Pokédex. No paid AI
 APIs, ads, subscriptions, analytics or paywalls.
 
-> **Experimental alpha, private beta.** The pilot recognises **24 car models** (below). Expect wrong answers. Features are
-> labelled **done**, **experimental** or **planned** throughout, and [PROGRESS.md](PROGRESS.md) is the detailed record.
+> **Experimental alpha, private beta.** The pilot recognises **24 car models**. Expect wrong answers. Throughout the
+> documentation, results are marked as **measured** (with where and on what), **estimate**, **planned** or **not done**.
+
+**New contributor?** Start with [docs/ONBOARDING.md](docs/ONBOARDING.md). **Using a coding agent?** It reads
+[AGENTS.md](AGENTS.md) (Claude Code loads it through [CLAUDE.md](CLAUDE.md)).
+
+## Quick start (no model, no data, no accounts needed)
+
+    git clone https://github.com/fargamer18/AutoDex.git && cd AutoDex
+    git config core.hooksPath .githooks           # repository guard on every commit
+    cd server && cargo test --locked && cd ..     # server tests, including the API contract
+    dev/run-server.sh                             # server with a fake colour-based model on 127.0.0.1:8420
+    python3 dev/seed.py                           # demo users alice, bob, carol with catches
+    python3 dev/mock_server.py                    # or: canned API on 127.0.0.1:8421 for app work only
+
+Android builds need the SDK tools and kotlinc ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)):
+`DEV_SERVER=http://10.0.2.2:8420 android/build.sh` builds an emulator APK pointed at the development server.
 
 ## Measured so far
 
@@ -13,20 +28,20 @@ APIs, ads, subscriptions, analytics or paywalls.
 | Model size | **8.8 MB** | MobileNetV3-Large, FP16 ONNX (`large_other_s1`, frozen baseline `pilot-v1`) |
 | Inference | **about 23 ms** | p50, 1 thread, PC (Ryzen 7 4800H) through the server's own code. p95 52 ms. **Not an ARM64 or phone figure.** |
 | Backend memory at idle | **43.7 MB** resident | Server with model and plate detector loaded, 1 CPU / 512 MB limit |
-| Accuracy, closed set | **87.7%** top-1, 96.8% top-5 | 717 held-out test photos, 24 classes, best of the 24 (95% CI 85.4 to 90.2%). Counting "not recognised" as wrong: 85.2%. |
-| Unsupported cars | 16.9% wrongly accepted, 22.9% of supported cars turned away | Same test set plus unsupported-car photos, shipped threshold 0.818 |
+| Accuracy, closed set | **87.7%** top-1, 96.8% top-5 | 717 held-out Commons test photos, 24 classes (95% CI 85.4 to 90.2%). Counting "not recognised" as wrong: 85.2%. |
+| Unsupported cars | 16.9% wrongly accepted, 22.9% of supported cars turned away | Same test set plus unsupported-car photos, threshold 0.818 |
 | Whole request | 8.2 requests/s, p50 123 ms | 1 CPU / 512 MB, 1600 px uploads, 1 client, PC |
-| Android checks | **42 of 42 passed**, 1 skipped | **Emulator** (x86_64 Android 15), not a phone. Tests: `android/emu_test.py` |
-| APK | 58 KB | Release build 0.1.0-alpha, recognition on the server |
+| Android checks | **42 of 42 passed**, 1 skipped | **Emulator** (x86_64 Android 15), build 0.1.19, not a phone |
+| APK | 58 KB | Release build 0.1.0-alpha (draft), recognition on the server |
 
-Sources: [reports/pilot.md](reports/pilot.md), [reports/phase2.md](reports/phase2.md). Test photos are Wikimedia Commons
-photos, not street photos taken with a phone. Real-world accuracy is unmeasured and probably lower.
+Sources: [reports/pilot.md](reports/pilot.md), [reports/phase2.md](reports/phase2.md), index in [reports/README.md](reports/README.md).
+Test photos are Wikimedia Commons photos, not street photos taken with a phone: real-world accuracy is **not measured** yet.
 
 ## How it works
 
     Android app --HTTPS--> TLS proxy --> autodex-server (one Rust process)
                                            |- Axum API, auth, game rules
-                                           |- RTen inference (model.onnx) + plate detector
+                                           |- RTen inference (model.onnx) + plate detector   <- core/ (shared with native/)
                                            '- SQLite (WAL), one file
 
 1. The app sends 1 to 4 photos of one car. The server decodes them under hard limits, runs the classifier, and answers with
@@ -36,33 +51,26 @@ photos, not street photos taken with a phone. Real-world accuracy is unmeasured 
    append-only ledger. The app cannot award itself anything.
 4. Photos stay in the app's private storage, with plates covered.
 
-Details: [ARCHITECTURE.md](ARCHITECTURE.md), design decisions in [DECISIONS.md](DECISIONS.md).
+More: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · API [docs/API.md](docs/API.md) · decisions [docs/DECISIONS.md](docs/DECISIONS.md).
 
-### Machine learning
+## Documentation
 
-- Data: Wikimedia Commons photos with licence and author recorded per file ([DATASETS.md](DATASETS.md)), split so one
-  photographer never appears in both training and test.
-- Model: MobileNetV3-Large from ImageNet weights, fine-tuned for 24 classes plus "other car". Temperature-calibrated,
-  exported to FP16 ONNX. INT8 was tried and fails (5% accuracy), so it is not used.
-- Experimental: distilling a frozen DINOv2-S teacher (Apache-2.0) into a MobileNetV3-Large that starts from **random**
-  weights, with no ImageNet involved. If it matches the baseline, it removes one of the weight-rights questions below.
-  The run is in progress, its results are pending, and it is not part of this release ([reports/phase2.md](reports/phase2.md)).
-
-### Backend
-
-Rust (Axum, rusqlite, RTen, Argon2id). One binary and one SQLite file, with no queue, cache, container or external service.
-Session tokens are stored only as SHA-256. Rate limits apply per address and per account. Registration can require
-invitation codes.
-
-### Android and JNI
-
-Kotlin with no Gradle and no libraries beyond the Kotlin standard library. Built by `android/build.sh` with the SDK
-tools, minSdk 33.
-- **Done:** camera, Pokédex grouped by make, garage, cards with plates covered, corrections, friends, leaderboard, account
-  security (tokens encrypted with the Android Keystore).
-- **Experimental:** `native/` holds `libautodex.so`, the same recognition code as the server behind JNI, for offline use.
-  It is tested on a host JVM (`native/test-jvm.sh`) but **not yet built for Android**, which needs the NDK
-  ([docs/offline-jni.md](docs/offline-jni.md)). Offline results will never pay XP without server verification.
+| | |
+|---|---|
+| [docs/ONBOARDING.md](docs/ONBOARDING.md) | Step-by-step start for new contributors |
+| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Local environment, builds, tests, fake model, mock server |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Components, data flow, database, concurrency |
+| [docs/API.md](docs/API.md) | HTTP API contract between app and server |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | Plans by track and milestone |
+| [docs/ML-PIPELINE.md](docs/ML-PIPELINE.md) | Training, distillation, embeddings, evaluation |
+| [docs/DATASETS.md](docs/DATASETS.md) | Data sources, licences, provenance, leakage prevention |
+| [docs/SECURITY.md](docs/SECURITY.md) | Security architecture, privacy, development requirements, reporting |
+| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Standalone server, Vercel + Turso investigation, hosting options |
+| [docs/CATALOGUE.md](docs/CATALOGUE.md) | Plan for a 5,000-6,000-car catalogue |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | Decisions, alternatives considered, rejected options |
+| [docs/KNOWN-ISSUES.md](docs/KNOWN-ISSUES.md) | Bugs, limitations, technical debt |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Branches, pull requests, rules |
+| [reports/](reports/README.md) | Measured results and audits |
 
 ## Supported cars (pilot)
 
@@ -71,55 +79,23 @@ I, V, VI · BMW 3 Series E30, E46, G20 · Porsche 911 964, 993, 991, 992 · Merc
 Aventador · Ferrari 458.
 
 Known recognition errors: neighbouring generations are confused most often (911 993 → 964, Mustang VI → V), as are
-Land Cruiser and Patrol of the same era (J100 ↔ Y61, Y60 → J70). The weakest classes are Patrol Y60 (60%, only 10 test
-photos) and Ferrari 458 (72%). Cars outside the list may be named as the nearest listed car. List and fixes:
-[docs/beta-release.md](docs/beta-release.md#known-recognition-errors).
-
-## Security and privacy
-
-No photos, GPS, device identifiers, email or analytics on the server. Leaderboards are friends-only. Logging out removes the
-account's photos from the phone after a warning. Tester photos are never used for training without explicit, separate
-consent, and no such mechanism exists yet. See [SECURITY.md](SECURITY.md), [docs/security-hardening.md](docs/security-hardening.md)
-and [docs/release/PRIVACY.md](docs/release/PRIVACY.md).
+Land Cruiser and Patrol of the same era (J100 ↔ Y61, Y60 → J70). List: [docs/beta-release.md](docs/beta-release.md#known-recognition-errors).
 
 ## Install the beta (testers)
 
-Plain-language steps: [docs/release/INSTALL.md](docs/release/INSTALL.md). In short: download `AutoDex-v0.1.0-alpha.apk`
-from the repository's Releases page, check its SHA-256 against `SHA256SUMS.txt`, allow your browser or file manager to install
-apps, and open it. Updates install over the old version and keep your data.
+Not released yet: the APK is a draft. When it is, follow [docs/release/INSTALL.md](docs/release/INSTALL.md).
 
-## Build from source
+## Security and privacy
 
-    cd server && cargo test && cargo build --release --locked          # server; tests need no model
-    cd core && cargo test; cd native && cargo test                     # shared recognition, JNI library (host)
-    android/build.sh                                                   # development APK, development key
-    android/build-release.sh                                           # signed release (needs the release key)
+No photos, GPS, device identifiers, email or analytics on the server. Leaderboards are friends-only. See
+[docs/SECURITY.md](docs/SECURITY.md) and [docs/release/PRIVACY.md](docs/release/PRIVACY.md). Report vulnerabilities
+privately ([docs/SECURITY.md](docs/SECURITY.md#reporting)).
 
-Requirements, pinned versions and reproducibility: [docs/building.md](docs/building.md). Running a server:
-[deploy/README.md](deploy/README.md).
+## Model weights and data
 
-Model weights are **not** in this repository and are not published: their redistribution rights are unresolved (ImageNet
-initialisation terms, Commons attribution). The server and tests run without them. `/v1/identify` answers 503 until a model
-directory is configured.
-
-## Limitations
-
-- 24 cars. The 500-car target needs more data and disk ([ROADMAP.md](ROADMAP.md)).
-- Measured on Commons photos and on a PC. Phone (ARM64) latency and street-photo accuracy are not measured yet.
-- Recognition needs a server. No public server exists yet.
-- The plate detector misses some plates, and faces are not detected, so check a card before sharing it. Public sharing is off.
-- No password recovery, since no email is collected.
-
-## Roadmap
-
-Planned, in order: phone (ARM64) benchmark → hosted beta backend → offline recognition through JNI → street-photo test set
-→ 500 classes. See [ROADMAP.md](ROADMAP.md).
-
-## Reporting bugs
-
-Testers: open an issue in this repository (the app's **Me → Report a problem** goes there). Pick the "Wrong recognition"
-template for wrong answers. Do not attach photos showing people or readable number plates. Security problems:
-[SECURITY.md](SECURITY.md#reporting).
+Model weights and datasets are **not** in this repository and are not published: their redistribution rights are unresolved
+(ImageNet initialisation terms, Commons attribution and ShareAlike). Everything here builds and tests without them; the
+development server uses a fake model.
 
 ## Licence
 

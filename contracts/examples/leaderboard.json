@@ -1,0 +1,22 @@
+{
+  "method": "GET",
+  "path": "/v1/leaderboard",
+  "response": [
+    {
+      "level": 2,
+      "region": "gcc",
+      "unique_vehicles": 1,
+      "username": "alice",
+      "xp": 120
+    },
+    {
+      "level": 1,
+      "region": null,
+      "unique_vehicles": 0,
+      "username": "bob",
+      "xp": 0
+    }
+  ],
+  "route": "/v1/leaderboard",
+  "status": 200
+}

@@ -1,6 +1,6 @@
 # Decisions
 
-1. **Commons and Wikidata as the primary dataset.** The usual academic sets are non-commercial. See DATASETS.md.
+1. **Commons and Wikidata as the primary dataset.** The usual academic sets are non-commercial. See docs/DATASETS.md.
 2. **RTen for the server, NCNN kept for on-device.** NCNN is 3 to 4 times faster on x86 float32, but RTen takes about 10 ms on one
    thread, and JPEG decoding costs more than that for a large photo. RTen is pure Rust: no C++ in the process that handles
    uploads, and simple ARM64 builds. Revisit if ARM64 measurements disagree.
@@ -9,7 +9,7 @@
 4. **The server does not store photos.** This removes the largest privacy, storage and moderation cost. Users keep their own.
 5. **rusqlite with one connection instead of SQLx and a pool.** Less code and memory. Revisit if load tests show lock waits.
 6. **Rate limiting in 30 lines in process.** There is one process, so a shared store adds nothing.
-7. **Unknown rejection by thresholded, temperature-scaled softmax.** Needs no extra model. Judge it by AUROC in BENCHMARKS.md.
+7. **Unknown rejection by thresholded, temperature-scaled softmax.** Needs no extra model. Judge it by AUROC in reports/benchmarks.md.
 8. **Detector used only for cleaning data.** The server classifies the whole photo, so training mixes full frames and crops.
 9. **Rarity starts as editorial judgement** in `taxonomy/rarity.csv`. It is not measured; real sighting counts can replace it.
 10. **Specs need a source.** The table requires one, and it stays empty rather than holding remembered numbers.
@@ -37,4 +37,34 @@
     JNI layer declares its ten functions by hand instead of adding the `jni` crate. An offline answer is a preview and
     never gives XP.
 23. **Catalogue scaling is driven by access patterns first** (per-make pages, search, per-claim set checks). Normalised
-    make and model tables, aliases and model-class mapping wait until there is data (docs/catalogue.md).
+    make and model tables, aliases and model-class mapping wait until there is data (reports/scalability.md, docs/CATALOGUE.md).
+24. **Development without private assets** (2026-12-14): a fake colour-based model in the server (`AUTODEX_FAKE_MODEL=1`,
+    loopback only), recorded API examples as the contract (`contracts/examples/`, checked by `server/tests/contract.rs`), and a
+    standard-library mock server for the app. Contributors never need weights, data or credentials.
+25. **Three tracks, one integrator** (2026-12-14): Lead / AI & Systems, Backend & Infrastructure, Android & Product Design.
+    Branches and pull requests for everyone; the project lead merges. GitHub Free cannot protect `main` on a private personal
+    repository, so the rules are agreements backed by a pre-commit hook and a pull-request check (`tools/guard.sh`).
+26. **Two repositories for the owner** (2026-12-13/14): development history stays private (it carries a personal address);
+    GitHub gets a sanitized snapshot plus normal commits. `ops/publish.sh` moves files both ways and refuses whenever a file
+    changed on both sides since the last sync, so contributors' commits are never overwritten and nothing is force-pushed.
+
+## Alternatives considered and rejected
+
+| Decision | Alternative | Why rejected |
+|---|---|---|
+| Commons + Wikidata data (1) | VMMRdb, CompCars, Stanford Cars, DVM-CAR | non-commercial or unclear photo rights (DATASETS.md) |
+| RTen on the server (2) | NCNN, ONNX Runtime | NCNN is 3-4x faster on x86 but C++ in the upload path; RTen's ~10 ms is below decode cost. Revisit on ARM64 numbers |
+| FP16 deployment (12) | INT8 | 8 points worse after the activation fix and no faster without VNNI |
+| Top-probability rejection (7) | embedding distances, Mahalanobis, product rules | worse or no better on test (phase2 §6) |
+| Server keeps no photos (4) | store photos for moderation or training | privacy, storage and moderation cost; poisoning risk |
+| rusqlite, one connection (5) | SQLx with a pool | more code and memory; no measured lock waits at pilot scale |
+| In-process rate limits (6) | Redis or another shared store | one process; serverless would change this (DEPLOYMENT.md §3) |
+| Band index for duplicates (21) | BK-tree, vector index | plain SQL, exact for distance <= 3, 4 rows per photo |
+| JNI with the same core for offline (22) | ONNX Runtime Android, LiteRT | second runtime or a model conversion to keep in parity; final choice waits for phone numbers |
+| Plates covered black (15) | blur | blur can be partly reversed |
+| Shell-built Android app, no Gradle | Gradle, Jetpack libraries | size (58 KB APK), reproducibility, fewer dependencies |
+| Hosting on a free VM (DEPLOYMENT.md) | Cloudflare Tunnel from the PC | serves from the owner's PC |
+| Hosting | platforms with ephemeral disks + SQLite | data lost on restart |
+| Distillation teacher DINOv2 (phase2 §11) | MobileCLIP and others | licence terms (phase2 §11) |
+| Region per account, weekly change (18) | region per photo | was an XP lever |
+| Team process (25) | org with Read roles, required reviews, CODEOWNERS enforcement | needs GitHub Team or an org move; too heavy for three people. Org move remains an owner option |

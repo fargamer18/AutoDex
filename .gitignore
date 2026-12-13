@@ -41,3 +41,4 @@ local.properties
 *.pth
 *.ckpt
 /ops/collector-contact*
+/dev/.data/

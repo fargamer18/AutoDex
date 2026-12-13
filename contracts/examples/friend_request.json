@@ -1,0 +1,10 @@
+{
+  "method": "POST",
+  "path": "/v1/friends",
+  "request": {
+    "username": "bob"
+  },
+  "response": null,
+  "route": "/v1/friends",
+  "status": 201
+}

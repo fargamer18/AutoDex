@@ -1,0 +1,11 @@
+# Review requests only: GitHub Free does not enforce code owners on a private personal repository.
+# The project lead is asked to review changes to protected and cross-track areas.
+/baselines/          @fargamer18
+/taxonomy/           @fargamer18
+/core/               @fargamer18
+/contracts/          @fargamer18
+/server/src/schema.sql @fargamer18
+/server/src/lib.rs   @fargamer18
+/android/build-release.sh @fargamer18
+/.github/            @fargamer18
+/tools/guard.sh      @fargamer18

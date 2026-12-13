@@ -1,0 +1,7 @@
+{
+  "method": "DELETE",
+  "path": "/v1/sightings/3",
+  "response": null,
+  "route": "/v1/sightings/{id}",
+  "status": 204
+}

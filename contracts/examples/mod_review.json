@@ -1,0 +1,18 @@
+{
+  "method": "POST",
+  "path": "/v1/mod/corrections/1",
+  "request": {
+    "approve": true,
+    "vehicle_id": null
+  },
+  "response": {
+    "first_catch": true,
+    "level": 3,
+    "new_achievements": [],
+    "tier": 4,
+    "total_xp": 220,
+    "xp_awarded": 100
+  },
+  "route": "/v1/mod/corrections/{id}",
+  "status": 200
+}

@@ -1,0 +1,13 @@
+{
+  "method": "GET",
+  "path": "/v1/friends",
+  "response": [
+    {
+      "accepted": true,
+      "incoming": false,
+      "username": "bob"
+    }
+  ],
+  "route": "/v1/friends",
+  "status": 200
+}

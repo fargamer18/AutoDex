@@ -299,7 +299,7 @@ async fn mod_list(State(app): State<App>, u: User) -> Result<Json<Value>> {
 #[derive(Deserialize)]
 struct Review { approve: bool, vehicle_id: Option<String> }
 
-/// Approval claims the sighting for its owner. It never feeds training data; see SECURITY.md.
+/// Approval claims the sighting for its owner. It never feeds training data; see docs/SECURITY.md.
 async fn mod_review(State(app): State<App>, u: User, Path(id): Path<i64>, Json(q): Json<Review>) -> Result<Json<Value>> {
     if !u.moderator { return Err(Error::Forbidden); }
     tx(&app, move |c| {

@@ -1,5 +1,6 @@
 pub mod auth;
 pub mod catalog;
+pub mod devmodel;
 pub mod error;
 pub mod game;
 pub mod limit;

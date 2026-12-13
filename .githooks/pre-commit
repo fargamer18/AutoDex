@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Installed by: git config core.hooksPath .githooks   (docs/ONBOARDING.md)
+exec "$(git rev-parse --show-toplevel)/tools/guard.sh" staged

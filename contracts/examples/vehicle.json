@@ -1,0 +1,64 @@
+{
+  "method": "GET",
+  "path": "/v1/vehicles/bmw-3-series-e30",
+  "response": {
+    "body": "sedan",
+    "generation": "E30",
+    "id": "bmw-3-series-e30",
+    "make": "BMW",
+    "model": "3 Series",
+    "rarity": [
+      {
+        "region": "gcc",
+        "tier": 4
+      },
+      {
+        "region": "global",
+        "tier": 3
+      }
+    ],
+    "rarity_basis": "editorial",
+    "specs": [
+      {
+        "key": "Height",
+        "source": "https://en.wikipedia.org/w/index.php?oldid=1390244904",
+        "value": "1360–1400 mm"
+      },
+      {
+        "key": "Length",
+        "source": "https://en.wikipedia.org/w/index.php?oldid=1390244904",
+        "value": "4320–4460 mm"
+      },
+      {
+        "key": "Production",
+        "source": "https://en.wikipedia.org/w/index.php?oldid=1390244904",
+        "value": "1982–1994"
+      },
+      {
+        "key": "Weight",
+        "source": "https://en.wikipedia.org/w/index.php?oldid=1390244904",
+        "value": "1080–1200 kg"
+      },
+      {
+        "key": "Wheelbase",
+        "source": "https://en.wikipedia.org/w/index.php?oldid=1390244904",
+        "value": "2570 mm"
+      },
+      {
+        "key": "Width",
+        "source": "https://en.wikipedia.org/w/index.php?oldid=1390244904",
+        "value": "1645 mm"
+      }
+    ],
+    "variants": [
+      {
+        "id": "e30-m3",
+        "name": "M3"
+      }
+    ],
+    "year_from": 1982,
+    "year_to": 1994
+  },
+  "route": "/v1/vehicles/{id}",
+  "status": 200
+}

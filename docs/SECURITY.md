@@ -5,7 +5,7 @@
 This is a private beta. Report a vulnerability privately to the repository owner (a GitHub message, or a **private** issue
 titled "security" with no exploit details, asking to be contacted). Do not post exploit details, other people's data or tokens
 in a public place. Please give the owner a reasonable time to fix it first. There is no bug bounty. Scope: the server, the
-Android app and `libautodex`. Risk register: `docs/security-hardening.md` §12.
+Android app and `libautodex`. Risk register: `reports/security-hardening.md` §12.
 
 ## In place (tests in `server/tests/api.rs` unless noted)
 
@@ -51,6 +51,28 @@ explicit per-photo consent, moderator approval, per-user contribution limits and
 - No password recovery, because no email is collected. A lost password means a lost account.
 - Deleting an account also removes its photo hashes, so the same photos could be claimed by a new account.
 - TLS is the proxy's job. Never expose the server port directly.
-- The token is encrypted with the Android Keystore, and logout removes the account's photos (`docs/security-hardening.md`).
-  Remaining items, by severity: `docs/security-hardening.md` §12.
+- The token is encrypted with the Android Keystore, and logout removes the account's photos (`reports/security-hardening.md`).
+  Remaining items, by severity: `reports/security-hardening.md` §12.
 - Registration on a server reachable from outside must use invitation codes (`AUTODEX_REQUIRE_INVITE=1`).
+
+## Development requirements (every contributor and agent)
+
+- **Secrets never enter git, issues or pull requests:** signing keys and passwords, database URLs and tokens (Turso, Vercel),
+  GitHub tokens, `.env` files. The release key lives only on the owner's machine (`~/.local/share/autodex-release`) and its
+  backups. CI uses no secrets.
+- **No personal data in the repository:** no photos of people or readable plates, no real user databases, no personal email
+  addresses or home paths. Test data is synthetic (`dev/seed.py`, `server/tests/`, `contracts/examples/`).
+- **Guard:** install the hook (`git config core.hooksPath .githooks`); `tools/guard.sh` also runs on every pull request.
+  Do not bypass it with `--no-verify`; if it is wrong, fix the guard in its own PR.
+- **Server rules stay on the server:** XP, rarity, duplicates, claims, limits, moderation. New endpoints check ownership on every
+  row (`WHERE ... user_id = ?`) and return 404 for other users' data, are rate-limited when they cost CPU or create rows, and get
+  an access test in `server/tests/api.rs`.
+- **Input limits first:** sizes and dimensions are checked before memory is allocated; new upload paths reuse `core::decode`.
+- **SQL:** parameters only; `format!` only with constants.
+- **Logging:** never log tokens, passwords, image bytes, EXIF or anything that identifies a device. Internal error details go
+  to the server log, not the client.
+- **Android:** tokens only through `Tokens.kt` (Keystore AES-GCM); no new permissions without discussion (the app does not
+  request CAMERA; it uses the system camera); release builds stay HTTPS-only and non-debuggable.
+- **Dependencies:** new runtime dependencies need the owner's approval and a licence check (permissive only); keep `--locked`.
+- **Security changes** (auth, sessions, limits, uploads, JNI, token storage) need a test that fails without the change, and a
+  line in `docs/KNOWN-ISSUES.md` or the risk register if something remains open.

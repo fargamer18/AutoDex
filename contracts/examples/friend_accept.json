@@ -1,0 +1,7 @@
+{
+  "method": "POST",
+  "path": "/v1/friends/alice/accept",
+  "response": null,
+  "route": "/v1/friends/{name}/accept",
+  "status": 204
+}

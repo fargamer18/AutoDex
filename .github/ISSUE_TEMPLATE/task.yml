@@ -1,0 +1,41 @@
+name: Development task
+description: A unit of work for one contributor (used for the project board)
+labels: []
+body:
+  - type: dropdown
+    id: track
+    attributes:
+      label: Track
+      options: [Lead / AI & Systems, Backend & Infrastructure, Android & Product Design]
+    validations: {required: true}
+  - type: textarea
+    id: objective
+    attributes: {label: Objective, description: What should be true when this is done?}
+    validations: {required: true}
+  - type: textarea
+    id: background
+    attributes: {label: Background and documentation, description: Links to docs/ and reports/}
+  - type: textarea
+    id: requirements
+    attributes: {label: Implementation requirements}
+  - type: textarea
+    id: acceptance
+    attributes: {label: Acceptance criteria}
+    validations: {required: true}
+  - type: textarea
+    id: deps
+    attributes: {label: Dependencies and blockers}
+  - type: dropdown
+    id: difficulty
+    attributes:
+      label: Estimated difficulty
+      options: [S (hours), M (a few days), L (a week or more)]
+  - type: textarea
+    id: files
+    attributes: {label: Relevant files}
+  - type: textarea
+    id: tests
+    attributes: {label: Required tests}
+  - type: textarea
+    id: deliverables
+    attributes: {label: Expected deliverables}

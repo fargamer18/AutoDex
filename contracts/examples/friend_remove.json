@@ -1,0 +1,7 @@
+{
+  "method": "DELETE",
+  "path": "/v1/friends/bob",
+  "response": null,
+  "route": "/v1/friends/{name}",
+  "status": 204
+}

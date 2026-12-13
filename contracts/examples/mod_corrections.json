@@ -1,0 +1,15 @@
+{
+  "method": "GET",
+  "path": "/v1/mod/corrections",
+  "response": [
+    {
+      "created_at": 1797203038,
+      "id": 1,
+      "note": "red, rear view",
+      "predictions": [],
+      "vehicle_id": "ferrari-458"
+    }
+  ],
+  "route": "/v1/mod/corrections",
+  "status": 200
+}

@@ -1,0 +1,12 @@
+{
+  "method": "GET",
+  "path": "/v1/achievements",
+  "response": [
+    {
+      "earned_at": 1797203038,
+      "key": "first_catch"
+    }
+  ],
+  "route": "/v1/achievements",
+  "status": 200
+}

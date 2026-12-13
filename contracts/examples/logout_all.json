@@ -1,0 +1,7 @@
+{
+  "method": "POST",
+  "path": "/v1/auth/logout-all",
+  "response": null,
+  "route": "/v1/auth/logout-all",
+  "status": 204
+}

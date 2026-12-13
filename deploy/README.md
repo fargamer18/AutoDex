@@ -17,17 +17,5 @@ A migration runs in one transaction: it either completes or leaves the database 
 
 ## Settings
 
-| Variable | Default | Meaning |
-|---|---|---|
-| `AUTODEX_ADDR` | `127.0.0.1:8420` | Listen address. Keep it on loopback behind a TLS proxy or tunnel; never expose the port directly |
-| `AUTODEX_DB` | `autodex.db` | SQLite file |
-| `AUTODEX_CATALOG` | `taxonomy` | Taxonomy directory |
-| `AUTODEX_MODEL_DIR` | unset | `model.onnx` + `labels.json` (+ `plates.onnx`). Without it `/v1/identify` returns 503 |
-| `AUTODEX_THREADS` | `2` | Inference threads |
-| `AUTODEX_TRUST_PROXY` | `0` | `1` = client address from the last `X-Forwarded-For` entry (only behind your own proxy) |
-| `AUTODEX_REQUIRE_INVITE` | `0` | `1` = registration needs an invitation code. **Set it on every server reachable from outside** |
-| `AUTODEX_DONATION_URL` | unset | Shown in the app when set |
-
-Commands: `autodex-server make-moderator USERNAME`, `autodex-server backup FILE` (consistent online copy), and
-`autodex-server add-invite USES [NOTE]`, which prints a new invitation code once. Only its hash is stored, so give it straight
-to the tester.
+Environment variables and commands: [docs/DEPLOYMENT.md](../docs/DEPLOYMENT.md#settings). Hosting options and the Vercel +
+Turso investigation are there as well.

@@ -1,0 +1,12 @@
+# Versions used on the owner's machine (2026-12, Python 3.12, CUDA 12.6 builds of torch/torchvision).
+# CPU wheels are fine for ml/tests. Training needs a GPU and the owner's data/ (not distributed).
+torch==2.14.1
+torchvision==0.29.1
+numpy==2.5.4
+pillow==13.0.0
+scikit-learn==1.10.0
+scipy==1.18.1
+onnx==1.23.2
+onnxruntime==1.32.0
+onnxscript==0.7.2
+pytest==9.2.0

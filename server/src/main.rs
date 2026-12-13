@@ -35,9 +35,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         classifier = Some(Box::new(Rten::load(&d, threads)?) as Box<dyn Classifier>);
         plates = RtenPlates::load(&d, threads)?.map(|p| Box::new(p) as Box<dyn PlateFinder>);
         if plates.is_none() { eprintln!("no plates.onnx: the app will ask users to hide plates by hand"); }
+    } else if env("AUTODEX_FAKE_MODEL", "0") == "1" {
+        // Development only (docs/DEVELOPMENT.md): answers by colour, so contributors can work without the private weights.
+        if !env("AUTODEX_ADDR", "127.0.0.1:8420").starts_with("127.") || env("AUTODEX_REQUIRE_INVITE", "0") == "1" {
+            return Err("AUTODEX_FAKE_MODEL=1 is for development: it needs a 127.x address and no AUTODEX_REQUIRE_INVITE".into());
+        }
+        let mut ids: Vec<String> = db.prepare("SELECT id FROM vehicles ORDER BY id")?.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
+        ids.dedup();
+        classifier = Some(Box::new(autodex_server::devmodel::DevModel::new(ids)) as Box<dyn Classifier>);
+        eprintln!("FAKE MODEL: answers come from photo colour and mean nothing (development only)");
     } else { eprintln!("AUTODEX_MODEL_DIR not set: /v1/identify is disabled"); }
     let model_version = var("AUTODEX_MODEL_DIR").ok().and_then(|d| std::fs::read(PathBuf::from(d).join("model.onnx")).ok())
-        .map(|b| <sha2::Sha256 as sha2::Digest>::digest(&b).iter().take(6).map(|x| format!("{x:02x}")).collect());
+        .map(|b| <sha2::Sha256 as sha2::Digest>::digest(&b).iter().take(6).map(|x| format!("{x:02x}")).collect())
+        .or_else(|| classifier.is_some().then(|| "fake-dev".to_string()));
     let cfg = Config { trust_proxy: env("AUTODEX_TRUST_PROXY", "0") == "1", donation_url: var("AUTODEX_DONATION_URL").ok(),
         require_invite: env("AUTODEX_REQUIRE_INVITE", "0") == "1", model_version };
     if !cfg.require_invite && !env("AUTODEX_ADDR", "127.0.0.1:8420").starts_with("127.") { eprintln!("warning: open registration on a non-loopback address; set AUTODEX_REQUIRE_INVITE=1"); }

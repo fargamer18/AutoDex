@@ -1,0 +1,52 @@
+{
+  "method": "POST",
+  "path": "/v1/identify",
+  "request": {
+    "multipart": "photo (1 to 4 JPEG/PNG/WebP files), optional region"
+  },
+  "response": {
+    "known": true,
+    "plates": [
+      [
+        [
+          0.25,
+          0.5,
+          0.75,
+          0.625
+        ]
+      ]
+    ],
+    "predictions": [
+      {
+        "confidence": 0.8196641802787781,
+        "generation": "XV40",
+        "make": "Toyota",
+        "model": "Camry",
+        "vehicle_id": "toyota-camry-xv40",
+        "year_from": 2006,
+        "year_to": 2011
+      },
+      {
+        "confidence": 0.1109294816851616,
+        "generation": "XV50",
+        "make": "Toyota",
+        "model": "Camry",
+        "vehicle_id": "toyota-camry-xv50",
+        "year_from": 2011,
+        "year_to": 2017
+      },
+      {
+        "confidence": 0.06728213280439377,
+        "generation": "XV70",
+        "make": "Toyota",
+        "model": "Camry",
+        "vehicle_id": "toyota-camry-xv70",
+        "year_from": 2017,
+        "year_to": 2024
+      }
+    ],
+    "sighting_id": 3
+  },
+  "route": "/v1/identify",
+  "status": 200
+}

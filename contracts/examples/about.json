@@ -1,0 +1,22 @@
+{
+  "method": "GET",
+  "path": "/v1/about",
+  "response": {
+    "classes": 24,
+    "donation_url": null,
+    "model_note": "Development fake model: it picks a car from the photo's colour. Answers are meaningless.",
+    "model_version": "fake-dev",
+    "plate_hiding": true,
+    "recognition": true,
+    "regions": [
+      "gcc",
+      "europe",
+      "north_america",
+      "asia_pacific",
+      "global"
+    ],
+    "registration": "open"
+  },
+  "route": "/v1/about",
+  "status": 200
+}

@@ -1,0 +1,48 @@
+{
+  "method": "GET",
+  "path": "/v1/pokedex/makes",
+  "response": [
+    {
+      "caught": 1,
+      "make": "BMW",
+      "total": 3
+    },
+    {
+      "caught": 0,
+      "make": "Ferrari",
+      "total": 1
+    },
+    {
+      "caught": 0,
+      "make": "Ford",
+      "total": 3
+    },
+    {
+      "caught": 0,
+      "make": "Lamborghini",
+      "total": 1
+    },
+    {
+      "caught": 0,
+      "make": "Mercedes-Benz",
+      "total": 1
+    },
+    {
+      "caught": 0,
+      "make": "Nissan",
+      "total": 3
+    },
+    {
+      "caught": 0,
+      "make": "Porsche",
+      "total": 4
+    },
+    {
+      "caught": 0,
+      "make": "Toyota",
+      "total": 8
+    }
+  ],
+  "route": "/v1/pokedex/makes",
+  "status": 200
+}

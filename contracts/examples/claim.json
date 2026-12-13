@@ -1,0 +1,20 @@
+{
+  "method": "POST",
+  "path": "/v1/sightings/1/claim",
+  "request": {
+    "variant_id": null,
+    "vehicle_id": "bmw-3-series-e30"
+  },
+  "response": {
+    "first_catch": true,
+    "level": 2,
+    "new_achievements": [
+      "first_catch"
+    ],
+    "tier": 4,
+    "total_xp": 120,
+    "xp_awarded": 120
+  },
+  "route": "/v1/sightings/{id}/claim",
+  "status": 200
+}

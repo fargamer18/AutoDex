@@ -1,0 +1,52 @@
+{
+  "method": "POST",
+  "path": "/v1/identify",
+  "request": {
+    "multipart": "photo (1 to 4 JPEG/PNG/WebP files), optional region"
+  },
+  "response": {
+    "known": true,
+    "plates": [
+      [
+        [
+          0.25,
+          0.5,
+          0.75,
+          0.625
+        ]
+      ]
+    ],
+    "predictions": [
+      {
+        "confidence": 0.819664478302002,
+        "generation": "E30",
+        "make": "BMW",
+        "model": "3 Series",
+        "vehicle_id": "bmw-3-series-e30",
+        "year_from": 1982,
+        "year_to": 1994
+      },
+      {
+        "confidence": 0.11092952638864516,
+        "generation": "E46",
+        "make": "BMW",
+        "model": "3 Series",
+        "vehicle_id": "bmw-3-series-e46",
+        "year_from": 1997,
+        "year_to": 2006
+      },
+      {
+        "confidence": 0.06728216260671616,
+        "generation": "G20",
+        "make": "BMW",
+        "model": "3 Series",
+        "vehicle_id": "bmw-3-series-g20",
+        "year_from": 2018,
+        "year_to": 2026
+      }
+    ],
+    "sighting_id": 1
+  },
+  "route": "/v1/identify",
+  "status": 200
+}

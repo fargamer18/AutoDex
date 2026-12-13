@@ -1,0 +1,10 @@
+{
+  "method": "DELETE",
+  "path": "/v1/me",
+  "request": {
+    "password": "correct horse battery"
+  },
+  "response": null,
+  "route": "/v1/me",
+  "status": 204
+}

@@ -1,5 +1,7 @@
 # Progress
 
+> **Historical record (pilot, 2026-12-11/12).** Kept as written. Current state: [docs/KNOWN-ISSUES.md](../docs/KNOWN-ISSUES.md) and [docs/ROADMAP.md](../docs/ROADMAP.md).
+
 Live state: `STATUS.json` (written by the pipeline every 30 s). Results: `reports/pilot.md` (generated when the pipeline ends).
 
 ## Phase
@@ -41,5 +43,5 @@ benchmarks under 512 MB / 1 CPU and 1 GB / 2 CPU -> `reports/pilot.md`. A rehear
 
 1. Public project URL for the Wikimedia User-Agent (`COLLECTOR_CONTACT`). Until then the crawl stays at the unidentified-client limit.
 2. Own street photos, at least 10 per car.
-3. Decision on ImageNet-pretrained starting weights (ImageNet terms are non-commercial). See DATASETS.md.
+3. Decision on ImageNet-pretrained starting weights (ImageNet terms are non-commercial). See docs/DATASETS.md.
 4. Disk: about 2 GB free on /home, 7 GB on /. Enough for the pilot only.

@@ -7,8 +7,20 @@
 
 One process and one database file. There is no queue, cache server, object store or container.
 
-Code: `core/` (decode, preprocessing, inference, known/unknown; shared), `server/` (API, auth, game, SQLite) and `native/`
-(the same core as a JNI library for offline recognition on the phone, docs/offline-jni.md).
+## Components and owners
+
+| Component | Path | Track | Notes |
+|---|---|---|---|
+| Recognition core | `core/` | Lead / AI & Systems | decode under limits, preprocessing, RTen inference, known/unknown; shared by server and phone |
+| API server | `server/` | Backend & Infrastructure | Axum routes, auth, game rules, SQLite, migrations; fake model for development (`devmodel.rs`) |
+| JNI library | `native/` | Lead (+ Android for integration) | `core/` behind ten hand-written JNI functions (docs/offline-jni.md) |
+| Android app | `android/` | Android & Product Design | Kotlin, no Gradle, minSdk 33; talks to the server only through `docs/API.md` |
+| API contract | `contracts/`, `docs/API.md` | Backend + Android | recorded examples checked by `server/tests/contract.rs`, served by `dev/mock_server.py` |
+| ML pipeline | `ml/`, `bench/`, `taxonomy/` | Lead / AI & Systems | docs/ML-PIPELINE.md |
+| Operations | `deploy/`, `ops/` | Backend (deploy), Lead (ops) | docs/DEPLOYMENT.md |
+
+Development without private assets: `dev/run-server.sh` (fake model), `dev/seed.py` (demo data), `dev/mock_server.py`
+(contract examples). Deployment targets: standalone (primary) and Vercel + Turso (investigated, docs/DEPLOYMENT.md §3).
 
 ## Identify and claim
 
@@ -53,7 +65,7 @@ Schema: `server/src/schema.sql`.
 - `user_achievements`: milestones and completed challenges. Challenges are derived from the catalogue, not stored.
 
 Deleting an account cascades to everything belonging to it. Changes to existing tables are numbered migrations in
-`server/src/lib.rs`, recorded in `PRAGMA user_version`. Scaling the catalogue: docs/catalogue.md.
+`server/src/lib.rs`, recorded in `PRAGMA user_version`. Scaling the catalogue: docs/CATALOGUE.md and reports/scalability.md.
 
 ## Model portability
 

@@ -1,0 +1,11 @@
+{
+  "method": "POST",
+  "path": "/v1/sightings/2/correction",
+  "request": {
+    "note": "red, rear view",
+    "vehicle_id": "ferrari-458"
+  },
+  "response": null,
+  "route": "/v1/sightings/{id}/correction",
+  "status": 201
+}

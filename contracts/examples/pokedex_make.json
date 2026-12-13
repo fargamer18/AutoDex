@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/pokedex?make=Ferrari",
+  "response": [
+    {
+      "body": "coupe",
+      "first_caught_at": null,
+      "generation": "458",
+      "id": "ferrari-458",
+      "make": "Ferrari",
+      "model": "458",
+      "times_caught": 0,
+      "year_from": 2009,
+      "year_to": 2015
+    }
+  ],
+  "route": "/v1/pokedex",
+  "status": 200
+}
