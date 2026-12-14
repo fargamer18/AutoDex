@@ -17,5 +17,6 @@ one and update `docs/`. Every figure states its data and machine; PC, emulator a
 | [security-hardening.md](security-hardening.md) | 2026-12-13 | audit + plan | token storage, logout, sessions, concurrency, JNI boundary, NDK plan, SBOM, risk register (§12) |
 | [scalability.md](scalability.md) | 2026-12-13 | measured (synthetic) | catalogue and duplicate index at 10,000 vehicles |
 | [vercel-turso-feasibility.md](vercel-turso-feasibility.md) | 2026-12-14 | investigation | serverless hosting: findings, required changes, estimates |
+| [vercel-turso-deployment-2026-12-14.md](vercel-turso-deployment-2026-12-14.md) | 2026-12-14 | Vercel bom1 + Turso Mumbai, development model | test backend: end-to-end checks, latency, memory, cold start, compatibility findings |
 
 Not measured yet: anything on a phone (ARM64), street-photo accuracy, ARM64 server latency, Vercel/Turso performance.

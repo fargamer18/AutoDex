@@ -1,4 +1,5 @@
-//! Fixed-memory token buckets. Single process, so no external store is needed.
+//! Token buckets. In one process (standalone server) they live in fixed memory. A serverless deployment runs several
+//! instances, so the limits that protect accounts and resources are kept in the database instead (`check`).
 use std::{collections::HashMap, sync::Mutex, time::{Duration, Instant}};
 
 const MAX_KEYS: usize = 50_000;
@@ -38,6 +39,33 @@ impl Limiter {
         b.tokens -= 1.0;
         true
     }
+}
+
+/// Database token bucket, shared by every instance. One atomic statement: the row is updated only if a token is left,
+/// so two instances cannot both spend the last one. Keys hold addresses and usernames, so only a keyed hash is stored,
+/// and a row is deleted once its bucket has refilled (it then means the same as no row).
+pub const SHARED_BUCKET: &str = "INSERT INTO rate_limits (key, tokens, at, full_at) VALUES (?1, ?2 - 1, ?3, ?3 + ?4 / ?2)
+    ON CONFLICT (key) DO UPDATE SET tokens = min(?2, tokens + (?3 - at) * ?2 / ?4) - 1, at = ?3,
+      full_at = ?3 + (?2 - (min(?2, tokens + (?3 - at) * ?2 / ?4) - 1)) * ?4 / ?2
+    WHERE min(?2, tokens + (?3 - at) * ?2 / ?4) >= 1";
+
+/// Allow `burst` requests at once, refilling over `per_secs`: in the database when the app is configured with a limit
+/// secret (serverless), otherwise in this process.
+pub async fn check(app: &crate::App, key: String, burst: f64, per_secs: f64) -> crate::error::Result<()> {
+    use crate::db::{Q, params};
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static CALLS: AtomicU32 = AtomicU32::new(0);
+    let Some(secret) = &app.cfg.limit_secret else {
+        return if app.limits.allow(key, burst, per_secs) { Ok(()) } else { Err(crate::error::Error::TooMany) };
+    };
+    let h = <sha2::Sha256 as sha2::Digest>::digest([secret.as_slice(), key.as_bytes()].concat()).to_vec();
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
+    let sweep = CALLS.fetch_add(1, Ordering::Relaxed) % 50 == 0;
+    let ok = crate::tx(app, async move |c| {
+        if sweep { c.exec("DELETE FROM rate_limits WHERE full_at < ?1", [now]).await?; }
+        Ok(c.exec(SHARED_BUCKET, params![h, burst, now, per_secs]).await? == 1)
+    }).await?;
+    if ok { Ok(()) } else { Err(crate::error::Error::TooMany) }
 }
 
 #[cfg(test)]

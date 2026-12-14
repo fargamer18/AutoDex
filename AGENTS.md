@@ -11,7 +11,8 @@ trained ourselves, and the user collects it in a Pokédex with XP, rarity, achie
 analytics, subscriptions or paywalls.
 
 **Status (2026-12-14): experimental private alpha.** 24 car models (the pilot). Recognition runs on our Rust server. The
-release APK is a draft that has not been given to testers. No public server exists yet. See `docs/KNOWN-ISSUES.md`.
+release APK is a draft that has not been given to testers. A test backend runs on Vercel + Turso with the development model
+(no real recognition, nobody invited): `docs/DEPLOYMENT.md`. See `docs/KNOWN-ISSUES.md`.
 
 ### Design philosophy (do not trade these away)
 
@@ -81,7 +82,7 @@ APKs, keystores, `.env` files.
 
 ## 5. Build and test
 
-    cd server && cargo test --locked          # 8 unit + 23 API + 1 contract test; no model or data needed
+    cd server && cargo test --locked          # 9 unit + 25 API + 1 contract test; no model or data needed
     cd core && cargo test --locked
     cd native && cargo test --locked          # model-dependent checks skip without AUTODEX_TEST_MODEL
     android/test/run.sh                       # app security policy tests on a host JVM (needs kotlinc, KOTLIN_HOME)
@@ -104,7 +105,7 @@ Build hygiene: Rust builds stay `--locked`. If you are on the owner's machine, u
 - Server memory envelope: measured 44 MB idle and up to about 225 MB under load at 4000 px photos (512 MB / 1 CPU limit).
   The systemd unit caps it at 400 MB. Uploads: at most 4 photos, 12 MB per request, 8 MB and 16 MP per photo (Vercel
   plan: 4.5 MB per request, docs/DEPLOYMENT.md).
-- SQLite schema changes go through numbered migrations in `server/src/lib.rs` (`PRAGMA user_version`), each in one
+- SQLite schema changes go through numbered migrations in `server/src/lib.rs` (version in `meta` and `PRAGMA user_version`), each in one
   transaction. Never edit an existing migration.
 - API response changes: update the server, regenerate `contracts/examples/` (`AUTODEX_WRITE_CONTRACT=1 cargo test --test
   contract`), update `docs/API.md`, and label the PR `contract-change`. The Android track must agree.

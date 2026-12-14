@@ -1,6 +1,6 @@
 use crate::{App, auth::{self, ClientIp, Token, User}, error::{Error, Result}, game, now, tx, vision};
 use axum::{Json, Router, extract::{DefaultBodyLimit, Multipart, Path, Query, State}, http::StatusCode, routing::{delete, get, post, put}};
-use rusqlite::{Connection, OptionalExtension, params};
+use crate::db::{self, Connection, Q, params};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -43,25 +43,26 @@ pub fn router(app: App) -> Router {
 struct Creds { username: String, password: String, #[serde(default)] invite: Option<String> }
 
 async fn register(State(app): State<App>, ClientIp(ip): ClientIp, Json(c): Json<Creds>) -> Result<(StatusCode, Json<Value>)> {
-    if !app.limits.allow(format!("r{ip}"), 5.0, 3600.0) { return Err(Error::TooMany); }
+    crate::limit::check(&app, format!("r{ip}"), 5.0, 3600.0).await?;
     Ok((StatusCode::CREATED, Json(json!({ "token": auth::register(&app, c.username, c.password, c.invite).await? }))))
 }
 
 async fn login(State(app): State<App>, ClientIp(ip): ClientIp, Json(c): Json<Creds>) -> Result<Json<Value>> {
     if !auth::valid_username(&c.username) { return Err(Error::Unauthorized); }
     // Per address and per (address, account). No account-wide lockout: that would let anyone lock out a victim.
-    if !app.limits.allow(format!("l{ip}"), 20.0, 600.0) || !app.limits.allow(format!("l{ip}/{}", c.username.to_lowercase()), 6.0, 600.0) { return Err(Error::TooMany); }
+    crate::limit::check(&app, format!("l{ip}"), 20.0, 600.0).await?;
+    crate::limit::check(&app, format!("l{ip}/{}", c.username.to_lowercase()), 6.0, 600.0).await?;
     Ok(Json(json!({ "token": auth::login(&app, c.username, c.password).await? })))
 }
 
 async fn logout(State(app): State<App>, Token(h): Token) -> Result<StatusCode> {
-    tx(&app, move |c| Ok(c.execute("DELETE FROM sessions WHERE token_hash = ?1", [h])?)).await?;
+    tx(&app, async move |c| Ok(c.execute("DELETE FROM sessions WHERE token_hash = ?1", [h]).await?)).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 /// Ends every session of the account, this one included: "sign out everywhere".
 async fn logout_all(State(app): State<App>, u: User) -> Result<StatusCode> {
-    tx(&app, move |c| Ok(c.execute("DELETE FROM sessions WHERE user_id = ?1", [u.id])?)).await?;
+    tx(&app, async move |c| Ok(c.execute("DELETE FROM sessions WHERE user_id = ?1", [u.id]).await?)).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -71,9 +72,9 @@ async fn about(State(app): State<App>) -> Json<Value> {
 }
 
 async fn me(State(app): State<App>, u: User) -> Result<Json<Value>> {
-    tx(&app, move |c| {
-        let xp = game::xp(c, u.id)?;
-        let (name, unique, region, at): (String, i64, Option<String>, Option<i64>) = c.query_row("SELECT username, (SELECT COUNT(DISTINCT vehicle_id) FROM sightings WHERE user_id = ?1 AND claimed_at IS NOT NULL), region, region_at FROM users WHERE id = ?1", [u.id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?;
+    tx(&app, async move |c| {
+        let xp = game::xp(c, u.id).await?;
+        let (name, unique, region, at): (String, i64, Option<String>, Option<i64>) = c.query_row("SELECT username, (SELECT COUNT(DISTINCT vehicle_id) FROM sightings WHERE user_id = ?1 AND claimed_at IS NOT NULL), region, region_at FROM users WHERE id = ?1", [u.id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).await?;
         Ok(Json(json!({ "username": name, "xp": xp, "level": game::level(xp), "unique_vehicles": unique, "moderator": u.moderator,
             "region": region, "region_change_after": at.map(|t| t + game::REGION_CHANGE_SECS) })))
     }).await
@@ -84,9 +85,9 @@ struct Password { password: String }
 
 /// Needs the password as well as the session, so a stolen token cannot erase the account.
 async fn delete_me(State(app): State<App>, u: User, Json(q): Json<Password>) -> Result<StatusCode> {
-    if !app.limits.allow(format!("p{}", u.id), 5.0, 3600.0) { return Err(Error::TooMany); }
+    crate::limit::check(&app, format!("p{}", u.id), 5.0, 3600.0).await?;
     auth::confirm(&app, u.id, q.password).await?;
-    tx(&app, move |c| Ok(c.execute("DELETE FROM users WHERE id = ?1", [u.id])?)).await?;
+    tx(&app, async move |c| Ok(c.execute("DELETE FROM users WHERE id = ?1", [u.id]).await?)).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -94,7 +95,7 @@ async fn delete_me(State(app): State<App>, u: User, Json(q): Json<Password>) -> 
 struct NewPassword { password: String, new_password: String }
 
 async fn change_password(State(app): State<App>, u: User, Json(q): Json<NewPassword>) -> Result<Json<Value>> {
-    if !app.limits.allow(format!("p{}", u.id), 5.0, 3600.0) { return Err(Error::TooMany); }
+    crate::limit::check(&app, format!("p{}", u.id), 5.0, 3600.0).await?;
     Ok(Json(json!({ "token": auth::change_password(&app, u.id, q.password, q.new_password).await? })))
 }
 
@@ -105,28 +106,28 @@ struct RegionReq { region: String }
 /// Before, each identification named its own region and a user could pick whichever paid most.
 async fn set_region(State(app): State<App>, u: User, Json(q): Json<RegionReq>) -> Result<Json<Value>> {
     if !REGIONS.contains(&q.region.as_str()) { return Err(Error::Bad("unknown region")); }
-    tx(&app, move |c| {
-        let (cur, at): (Option<String>, Option<i64>) = c.query_row("SELECT region, region_at FROM users WHERE id = ?1", [u.id], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    tx(&app, async move |c| {
+        let (cur, at): (Option<String>, Option<i64>) = c.query_row("SELECT region, region_at FROM users WHERE id = ?1", [u.id], |r| Ok((r.get(0)?, r.get(1)?))).await?;
         if cur.as_deref() == Some(q.region.as_str()) { return Ok(Json(json!({ "region": cur, "region_change_after": at.map(|t| t + game::REGION_CHANGE_SECS) }))); }
         if cur.is_some() && at.is_some_and(|t| now() - t < game::REGION_CHANGE_SECS) { return Err(Error::Conflict("the region can change once a week")); }
-        c.execute("UPDATE users SET region = ?2, region_at = ?3 WHERE id = ?1", params![u.id, q.region, now()])?;
+        c.execute("UPDATE users SET region = ?2, region_at = ?3 WHERE id = ?1", params![u.id, q.region.as_str(), now()]).await?;
         Ok(Json(json!({ "region": q.region, "region_change_after": now() + game::REGION_CHANGE_SECS })))
     }).await
 }
 
 /// The region to use for an identification. The first one named becomes the account's region.
-fn resolve_region(c: &Connection, user: i64, asked: Option<String>) -> Result<String> {
-    let cur: Option<String> = c.query_row("SELECT region FROM users WHERE id = ?1", [user], |r| r.get(0))?;
+async fn resolve_region(c: &Connection, user: i64, asked: Option<String>) -> Result<String> {
+    let cur: Option<String> = c.query_row("SELECT region FROM users WHERE id = ?1", [user], |r| r.get(0)).await?;
     match (asked, cur) {
         (Some(a), Some(c)) if a != c => Err(Error::Conflict("this account's region is different; change it under Me")),
-        (Some(a), None) => { c.execute("UPDATE users SET region = ?2, region_at = ?3 WHERE id = ?1", params![user, a, now()])?; Ok(a) }
+        (Some(a), None) => { c.execute("UPDATE users SET region = ?2, region_at = ?3 WHERE id = ?1", params![user, a.as_str(), now()]).await?; Ok(a) }
         (_, Some(c)) => Ok(c),
         (None, None) => Ok("global".into()),
     }
 }
 
-fn list(c: &Connection, sql: &str, p: impl rusqlite::Params, f: impl FnMut(&rusqlite::Row) -> rusqlite::Result<Value>) -> Result<Json<Value>> {
-    Ok(Json(Value::Array(c.prepare_cached(sql)?.query_map(p, f)?.collect::<rusqlite::Result<_>>()?)))
+async fn list(c: &Connection, sql: &str, p: impl libsql::params::IntoParams, f: impl FnMut(&db::Row) -> libsql::Result<Value>) -> Result<Json<Value>> {
+    Ok(Json(Value::Array(c.list(sql, p, f).await?)))
 }
 
 #[derive(Deserialize)]
@@ -134,17 +135,17 @@ struct DexQuery { make: Option<String> }
 
 /// The whole catalogue, or one manufacturer's part of it (`?make=`), which is what a client needs once there are thousands.
 async fn pokedex(State(app): State<App>, u: User, Query(q): Query<DexQuery>) -> Result<Json<Value>> {
-    tx(&app, move |c| list(c, "SELECT v.id, v.make, v.model, v.generation, v.year_from, v.year_to, v.body, COUNT(s.id), MIN(s.claimed_at) FROM vehicles v
+    tx(&app, async move |c| list(c, "SELECT v.id, v.make, v.model, v.generation, v.year_from, v.year_to, v.body, COUNT(s.id), MIN(s.claimed_at) FROM vehicles v
         LEFT JOIN sightings s ON s.vehicle_id = v.id AND s.user_id = ?1 AND s.claimed_at IS NOT NULL WHERE ?2 IS NULL OR v.make = ?2
         GROUP BY v.id ORDER BY v.make, v.model, v.year_from", params![u.id, q.make], |r| Ok(json!({
-        "id": r.get::<_, String>(0)?, "make": r.get::<_, String>(1)?, "model": r.get::<_, String>(2)?, "generation": r.get::<_, String>(3)?,
-        "year_from": r.get::<_, Option<i64>>(4)?, "year_to": r.get::<_, Option<i64>>(5)?, "body": r.get::<_, String>(6)?, "times_caught": r.get::<_, i64>(7)?, "first_caught_at": r.get::<_, Option<i64>>(8)? })))).await
+        "id": r.get::<String>(0)?, "make": r.get::<String>(1)?, "model": r.get::<String>(2)?, "generation": r.get::<String>(3)?,
+        "year_from": r.get::<Option<i64>>(4)?, "year_to": r.get::<Option<i64>>(5)?, "body": r.get::<String>(6)?, "times_caught": r.get::<i64>(7)?, "first_caught_at": r.get::<Option<i64>>(8)? }))).await).await
 }
 
 /// One row per manufacturer: how many vehicles it has and how many of them this user has caught.
 async fn makes(State(app): State<App>, u: User) -> Result<Json<Value>> {
-    tx(&app, move |c| list(c, "SELECT v.make, COUNT(*), COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM sightings s WHERE s.user_id = ?1 AND s.vehicle_id = v.id AND s.claimed_at IS NOT NULL))
-        FROM vehicles v GROUP BY v.make ORDER BY v.make", [u.id], |r| Ok(json!({ "make": r.get::<_, String>(0)?, "total": r.get::<_, i64>(1)?, "caught": r.get::<_, i64>(2)? })))).await
+    tx(&app, async move |c| list(c, "SELECT v.make, COUNT(*), COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM sightings s WHERE s.user_id = ?1 AND s.vehicle_id = v.id AND s.claimed_at IS NOT NULL))
+        FROM vehicles v GROUP BY v.make ORDER BY v.make", [u.id], |r| Ok(json!({ "make": r.get::<String>(0)?, "total": r.get::<i64>(1)?, "caught": r.get::<i64>(2)? }))).await).await
 }
 
 #[derive(Deserialize)]
@@ -154,23 +155,23 @@ struct SearchQuery { q: String }
 async fn search(State(app): State<App>, _u: User, Query(q): Query<SearchQuery>) -> Result<Json<Value>> {
     let words: Vec<String> = q.q.split_whitespace().take(4).map(|w| w.to_lowercase().replace(['\\', '%', '_'], "")).filter(|w| !w.is_empty()).collect();
     if words.is_empty() || q.q.len() > 60 { return Err(Error::Bad("give 1 to 60 characters")); }
-    tx(&app, move |c| {
+    tx(&app, async move |c| {
         let cond: Vec<String> = (2..2 + words.len()).map(|i| format!("(' ' || lower(make || ' ' || model || ' ' || generation)) LIKE ?{i}")).collect();
         let sql = format!("SELECT id, make, model, generation, year_from, year_to FROM vehicles WHERE {} ORDER BY make, model, year_from LIMIT ?1", cond.join(" AND "));
-        let p: Vec<rusqlite::types::Value> = std::iter::once(30i64.into()).chain(words.iter().map(|w| format!("% {w}%").into())).collect();
-        list(c, &sql, rusqlite::params_from_iter(p), |r| Ok(json!({ "id": r.get::<_, String>(0)?, "make": r.get::<_, String>(1)?, "model": r.get::<_, String>(2)?,
-            "generation": r.get::<_, String>(3)?, "year_from": r.get::<_, Option<i64>>(4)?, "year_to": r.get::<_, Option<i64>>(5)? })))
+        let p: Vec<db::Value> = std::iter::once(30i64.into()).chain(words.iter().map(|w| format!("% {w}%").into())).collect();
+        list(c, &sql, p, |r| Ok(json!({ "id": r.get::<String>(0)?, "make": r.get::<String>(1)?, "model": r.get::<String>(2)?,
+            "generation": r.get::<String>(3)?, "year_from": r.get::<Option<i64>>(4)?, "year_to": r.get::<Option<i64>>(5)? }))).await
     }).await
 }
 
 async fn vehicle(State(app): State<App>, _u: User, Path(id): Path<String>) -> Result<Json<Value>> {
-    tx(&app, move |c| {
-        let mut v = c.query_row("SELECT make, model, generation, year_from, year_to, body FROM vehicles WHERE id = ?1", [&id], |r| Ok(json!({
-            "id": id, "make": r.get::<_, String>(0)?, "model": r.get::<_, String>(1)?, "generation": r.get::<_, String>(2)?,
-            "year_from": r.get::<_, Option<i64>>(3)?, "year_to": r.get::<_, Option<i64>>(4)?, "body": r.get::<_, String>(5)? })))?;
-        v["specs"] = list(c, "SELECT key, value, source FROM specs WHERE vehicle_id = ?1", [&id], |r| Ok(json!({ "key": r.get::<_, String>(0)?, "value": r.get::<_, String>(1)?, "source": r.get::<_, String>(2)? })))?.0;
-        v["variants"] = list(c, "SELECT id, name FROM variants WHERE vehicle_id = ?1 ORDER BY name", [&id], |r| Ok(json!({ "id": r.get::<_, String>(0)?, "name": r.get::<_, String>(1)? })))?.0;
-        v["rarity"] = list(c, "SELECT region, tier FROM rarity WHERE vehicle_id = ?1", [&id], |r| Ok(json!({ "region": r.get::<_, String>(0)?, "tier": r.get::<_, i64>(1)? })))?.0;
+    tx(&app, async move |c| {
+        let mut v = c.query_row("SELECT make, model, generation, year_from, year_to, body FROM vehicles WHERE id = ?1", [id.as_str()], |r| Ok(json!({
+            "id": id, "make": r.get::<String>(0)?, "model": r.get::<String>(1)?, "generation": r.get::<String>(2)?,
+            "year_from": r.get::<Option<i64>>(3)?, "year_to": r.get::<Option<i64>>(4)?, "body": r.get::<String>(5)? }))).await?;
+        v["specs"] = list(c, "SELECT key, value, source FROM specs WHERE vehicle_id = ?1", [id.as_str()], |r| Ok(json!({ "key": r.get::<String>(0)?, "value": r.get::<String>(1)?, "source": r.get::<String>(2)? }))).await?.0;
+        v["variants"] = list(c, "SELECT id, name FROM variants WHERE vehicle_id = ?1 ORDER BY name", [id.as_str()], |r| Ok(json!({ "id": r.get::<String>(0)?, "name": r.get::<String>(1)? }))).await?.0;
+        v["rarity"] = list(c, "SELECT region, tier FROM rarity WHERE vehicle_id = ?1", [id.as_str()], |r| Ok(json!({ "region": r.get::<String>(0)?, "tier": r.get::<i64>(1)? }))).await?.0;
         // Tiers are a game rule we chose, not measured rarity. Clients must say so.
         v["rarity_basis"] = json!("editorial");
         Ok(Json(v))
@@ -178,25 +179,25 @@ async fn vehicle(State(app): State<App>, _u: User, Path(id): Path<String>) -> Re
 }
 
 async fn garage(State(app): State<App>, u: User) -> Result<Json<Value>> {
-    tx(&app, move |c| list(c, "SELECT s.id, s.vehicle_id, v.make, v.model, v.generation, s.variant_id, s.region, s.claimed_at FROM sightings s JOIN vehicles v ON v.id = s.vehicle_id
+    tx(&app, async move |c| list(c, "SELECT s.id, s.vehicle_id, v.make, v.model, v.generation, s.variant_id, s.region, s.claimed_at FROM sightings s JOIN vehicles v ON v.id = s.vehicle_id
         WHERE s.user_id = ?1 AND s.claimed_at IS NOT NULL ORDER BY s.claimed_at DESC, s.id DESC LIMIT 500", [u.id], |r| Ok(json!({
-        "sighting_id": r.get::<_, i64>(0)?, "vehicle_id": r.get::<_, String>(1)?, "make": r.get::<_, String>(2)?, "model": r.get::<_, String>(3)?, "generation": r.get::<_, String>(4)?,
-        "variant_id": r.get::<_, Option<String>>(5)?, "region": r.get::<_, String>(6)?, "claimed_at": r.get::<_, i64>(7)? })))).await
+        "sighting_id": r.get::<i64>(0)?, "vehicle_id": r.get::<String>(1)?, "make": r.get::<String>(2)?, "model": r.get::<String>(3)?, "generation": r.get::<String>(4)?,
+        "variant_id": r.get::<Option<String>>(5)?, "region": r.get::<String>(6)?, "claimed_at": r.get::<i64>(7)? }))).await).await
 }
 
 async fn challenges(State(app): State<App>, u: User) -> Result<Json<Value>> {
-    tx(&app, move |c| Ok(Json(json!(game::challenges(c, u.id)?)))).await
+    tx(&app, async move |c| Ok(Json(json!(game::challenges(c, u.id).await?)))).await
 }
 
 async fn achievements(State(app): State<App>, u: User) -> Result<Json<Value>> {
-    tx(&app, move |c| list(c, "SELECT key, earned_at FROM user_achievements WHERE user_id = ?1 ORDER BY earned_at", [u.id], |r| Ok(json!({ "key": r.get::<_, String>(0)?, "earned_at": r.get::<_, i64>(1)? })))).await
+    tx(&app, async move |c| list(c, "SELECT key, earned_at FROM user_achievements WHERE user_id = ?1 ORDER BY earned_at", [u.id], |r| Ok(json!({ "key": r.get::<String>(0)?, "earned_at": r.get::<i64>(1)? }))).await).await
 }
 
 /// `plates` in the answer lists, per photo, the boxes the phone must hide; null means no detector is installed. Boxes are not stored.
 /// Multipart: `region` (optional, before or after photos) and 1-4 `photo` parts showing the same car from different angles.
 async fn identify(State(app): State<App>, u: User, mut form: Multipart) -> Result<Json<Value>> {
     if app.classifier.is_none() { return Err(Error::Unavailable("no recognition model installed")); }
-    if !app.limits.allow(format!("i{}", u.id), 20.0, 300.0) { return Err(Error::TooMany); }
+    crate::limit::check(&app, format!("i{}", u.id), 20.0, 300.0).await?;
     // Taken before buffering, so waiting uploads stay in the socket instead of in memory.
     let _upload = app.upload_slots.acquire().await.map_err(|e| Error::Internal(e.to_string()))?;
     let read = async {
@@ -219,7 +220,7 @@ async fn identify(State(app): State<App>, u: User, mut form: Multipart) -> Resul
     if photos.is_empty() { return Err(Error::Bad("no photo")); }
     if region.as_deref().is_some_and(|r| !REGIONS.contains(&r)) { return Err(Error::Bad("unknown region")); }
     // Settled before inference, so a refused region costs no model time.
-    let region = tx(&app, move |c| resolve_region(c, u.id, region)).await?;
+    let region = tx(&app, async move |c| resolve_region(c, u.id, region).await).await?;
     let _slot = app.vision_slots.acquire().await.map_err(|e| Error::Internal(e.to_string()))?;
     let a = app.clone();
     let (preds, known, hashes, plates) = tokio::task::spawn_blocking(move || -> Result<_> {
@@ -235,19 +236,19 @@ async fn identify(State(app): State<App>, u: User, mut form: Multipart) -> Resul
         let (p, k) = vision::combine(cl.meta(), &logits);
         Ok((p, k, hashes, plates))
     }).await.map_err(|e| Error::Internal(e.to_string()))??;
-    tx(&app, move |c| {
+    tx(&app, async move |c| {
         let t = now();
         // Abandoned identifications expire, everyone's, unless a correction is still waiting on them. Bounded per call.
         c.execute("DELETE FROM sightings WHERE id IN (SELECT id FROM sightings s WHERE claimed_at IS NULL AND created_at < ?1
-            AND NOT EXISTS (SELECT 1 FROM corrections k WHERE k.sighting_id = s.id AND k.status = 'pending') LIMIT 200)", [t - 86400])?;
-        c.execute("INSERT INTO sightings (user_id, region, created_at, predictions, known) VALUES (?1, ?2, ?3, ?4, ?5)", params![u.id, region, t, serde_json::to_string(&preds).unwrap_or_default(), known])?;
+            AND NOT EXISTS (SELECT 1 FROM corrections k WHERE k.sighting_id = s.id AND k.status = 'pending') LIMIT 200)", [t - 86400]).await?;
+        c.execute("INSERT INTO sightings (user_id, region, created_at, predictions, known) VALUES (?1, ?2, ?3, ?4, ?5)", params![u.id, region, t, serde_json::to_string(&preds).unwrap_or_default(), known]).await?;
         let id = c.last_insert_rowid();
-        for h in &hashes { c.execute("INSERT INTO photo_hashes (sighting_id, dhash, created_at) VALUES (?1, ?2, ?3)", params![id, h, t])?; }
+        for h in &hashes { c.execute("INSERT INTO photo_hashes (sighting_id, dhash, created_at) VALUES (?1, ?2, ?3)", params![id, h, t]).await?; }
         let mut out = vec![];
         for p in &preds {
-            let v = c.query_row("SELECT make, model, generation, year_from, year_to FROM vehicles WHERE id = ?1", [&p.vehicle_id], |r| Ok(json!({
-                "vehicle_id": p.vehicle_id, "confidence": p.confidence, "make": r.get::<_, String>(0)?, "model": r.get::<_, String>(1)?, "generation": r.get::<_, String>(2)?,
-                "year_from": r.get::<_, Option<i64>>(3)?, "year_to": r.get::<_, Option<i64>>(4)? }))).optional()?
+            let v = c.query_opt("SELECT make, model, generation, year_from, year_to FROM vehicles WHERE id = ?1", [p.vehicle_id.as_str()], |r| Ok(json!({
+                "vehicle_id": p.vehicle_id, "confidence": p.confidence, "make": r.get::<String>(0)?, "model": r.get::<String>(1)?, "generation": r.get::<String>(2)?,
+                "year_from": r.get::<Option<i64>>(3)?, "year_to": r.get::<Option<i64>>(4)? }))).await?
                 .ok_or_else(|| Error::Internal(format!("class {} missing from catalogue", p.vehicle_id)))?;
             out.push(v);
         }
@@ -259,19 +260,19 @@ async fn identify(State(app): State<App>, u: User, mut form: Multipart) -> Resul
 struct ClaimReq { vehicle_id: String, variant_id: Option<String> }
 
 async fn claim(State(app): State<App>, u: User, Path(id): Path<i64>, Json(q): Json<ClaimReq>) -> Result<Json<Value>> {
-    tx(&app, move |c| {
-        let (preds, known, at): (String, bool, i64) = c.query_row("SELECT predictions, known, created_at FROM sightings WHERE id = ?1 AND user_id = ?2", params![id, u.id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+    tx(&app, async move |c| {
+        let (preds, known, at): (String, bool, i64) = c.query_row("SELECT predictions, known, created_at FROM sightings WHERE id = ?1 AND user_id = ?2", params![id, u.id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).await?;
         if now() - at > game::CLAIM_WINDOW { return Err(Error::Conflict("identification expired")); }
         if !known { return Err(Error::Conflict("vehicle was not recognised; submit a correction instead")); }
         let preds: Vec<vision::Prediction> = serde_json::from_str(&preds).map_err(|e| Error::Internal(e.to_string()))?;
         if !preds.iter().any(|p| p.vehicle_id == q.vehicle_id) { return Err(Error::Bad("vehicle is not among the predictions; submit a correction instead")); }
-        Ok(Json(json!(game::claim(c, u.id, id, &q.vehicle_id, q.variant_id.as_deref(), Some(&preds[0].vehicle_id))?)))
+        Ok(Json(json!(game::claim(c, u.id, id, &q.vehicle_id, q.variant_id.as_deref(), Some(&preds[0].vehicle_id)).await?)))
     }).await
 }
 
 async fn delete_sighting(State(app): State<App>, u: User, Path(id): Path<i64>) -> Result<StatusCode> {
     // Claimed entries stay in the hash index, otherwise delete-and-resubmit would farm XP.
-    let n = tx(&app, move |c| Ok(c.execute("DELETE FROM sightings WHERE id = ?1 AND user_id = ?2 AND claimed_at IS NULL", params![id, u.id])?)).await?;
+    let n = tx(&app, async move |c| Ok(c.execute("DELETE FROM sightings WHERE id = ?1 AND user_id = ?2 AND claimed_at IS NULL", params![id, u.id]).await?)).await?;
     if n == 0 { Err(Error::NotFound) } else { Ok(StatusCode::NO_CONTENT) }
 }
 
@@ -280,20 +281,20 @@ struct CorrectReq { vehicle_id: Option<String>, #[serde(default)] note: String }
 
 async fn correct(State(app): State<App>, u: User, Path(id): Path<i64>, Json(q): Json<CorrectReq>) -> Result<StatusCode> {
     if q.note.len() > 300 || (q.vehicle_id.is_none() && q.note.trim().is_empty()) { return Err(Error::Bad("give a vehicle or a note of at most 300 bytes")); }
-    tx(&app, move |c| {
-        c.query_row("SELECT 1 FROM sightings WHERE id = ?1 AND user_id = ?2", params![id, u.id], |_| Ok(()))?;
-        if let Some(v) = &q.vehicle_id { c.query_row("SELECT 1 FROM vehicles WHERE id = ?1", [v], |_| Ok(())).map_err(|_| Error::Bad("unknown vehicle"))?; }
-        let open: i64 = c.query_row("SELECT COUNT(*) FROM corrections k JOIN sightings s ON s.id = k.sighting_id WHERE s.user_id = ?1 AND k.status = 'pending'", [u.id], |r| r.get(0))?;
+    tx(&app, async move |c| {
+        c.query_row("SELECT 1 FROM sightings WHERE id = ?1 AND user_id = ?2", params![id, u.id], |_| Ok(())).await?;
+        if let Some(v) = &q.vehicle_id { c.query_row("SELECT 1 FROM vehicles WHERE id = ?1", [v.as_str()], |_| Ok(())).await.map_err(|_| Error::Bad("unknown vehicle"))?; }
+        let open: i64 = c.query_row("SELECT COUNT(*) FROM corrections k JOIN sightings s ON s.id = k.sighting_id WHERE s.user_id = ?1 AND k.status = 'pending'", [u.id], |r| r.get(0)).await?;
         if open >= 20 { return Err(Error::TooMany); }
-        let n = c.execute("INSERT INTO corrections (sighting_id, vehicle_id, note, created_at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT DO NOTHING", params![id, q.vehicle_id, q.note.trim(), now()])?;
+        let n = c.execute("INSERT INTO corrections (sighting_id, vehicle_id, note, created_at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT DO NOTHING", params![id, q.vehicle_id, q.note.trim(), now()]).await?;
         if n == 0 { Err(Error::Conflict("already corrected")) } else { Ok(StatusCode::CREATED) }
     }).await
 }
 
 async fn mod_list(State(app): State<App>, u: User) -> Result<Json<Value>> {
     if !u.moderator { return Err(Error::Forbidden); }
-    tx(&app, move |c| list(c, "SELECT k.id, k.vehicle_id, k.note, s.predictions, k.created_at FROM corrections k JOIN sightings s ON s.id = k.sighting_id WHERE k.status = 'pending' AND s.user_id <> ?1 ORDER BY k.id LIMIT 100", [u.id], |r| Ok(json!({
-        "id": r.get::<_, i64>(0)?, "vehicle_id": r.get::<_, Option<String>>(1)?, "note": r.get::<_, String>(2)?, "predictions": serde_json::from_str::<Value>(&r.get::<_, String>(3)?).unwrap_or_default(), "created_at": r.get::<_, i64>(4)? })))).await
+    tx(&app, async move |c| list(c, "SELECT k.id, k.vehicle_id, k.note, s.predictions, k.created_at FROM corrections k JOIN sightings s ON s.id = k.sighting_id WHERE k.status = 'pending' AND s.user_id <> ?1 ORDER BY k.id LIMIT 100", [u.id], |r| Ok(json!({
+        "id": r.get::<i64>(0)?, "vehicle_id": r.get::<Option<String>>(1)?, "note": r.get::<String>(2)?, "predictions": serde_json::from_str::<Value>(&r.get::<String>(3)?).unwrap_or_default(), "created_at": r.get::<i64>(4)? }))).await).await
 }
 
 #[derive(Deserialize)]
@@ -302,23 +303,23 @@ struct Review { approve: bool, vehicle_id: Option<String> }
 /// Approval claims the sighting for its owner. It never feeds training data; see docs/SECURITY.md.
 async fn mod_review(State(app): State<App>, u: User, Path(id): Path<i64>, Json(q): Json<Review>) -> Result<Json<Value>> {
     if !u.moderator { return Err(Error::Forbidden); }
-    tx(&app, move |c| {
-        let (sid, owner, suggested, claimed): (i64, i64, Option<String>, bool) = c.query_row("SELECT s.id, s.user_id, k.vehicle_id, s.claimed_at IS NOT NULL FROM corrections k JOIN sightings s ON s.id = k.sighting_id WHERE k.id = ?1 AND k.status = 'pending'", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?;
+    tx(&app, async move |c| {
+        let (sid, owner, suggested, claimed): (i64, i64, Option<String>, bool) = c.query_row("SELECT s.id, s.user_id, k.vehicle_id, s.claimed_at IS NOT NULL FROM corrections k JOIN sightings s ON s.id = k.sighting_id WHERE k.id = ?1 AND k.status = 'pending'", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).await?;
         if owner == u.id { return Err(Error::Forbidden); }
         let mut out = Value::Null;
         if q.approve {
             let v = q.vehicle_id.or(suggested).ok_or(Error::Bad("choose a vehicle"))?;
-            c.query_row("SELECT 1 FROM vehicles WHERE id = ?1", [&v], |_| Ok(())).map_err(|_| Error::Bad("unknown vehicle"))?;
+            c.query_row("SELECT 1 FROM vehicles WHERE id = ?1", [v.as_str()], |_| Ok(())).await.map_err(|_| Error::Bad("unknown vehicle"))?;
             if claimed {
                 // A corrected garage entry earns no catch XP, but can complete a set.
-                c.execute("UPDATE sightings SET vehicle_id = ?2, variant_id = NULL WHERE id = ?1", params![sid, v])?;
-                let (xp, new) = game::award(c, owner, &v)?;
+                c.execute("UPDATE sightings SET vehicle_id = ?2, variant_id = NULL WHERE id = ?1", params![sid, v.as_str()]).await?;
+                let (xp, new) = game::award(c, owner, &v).await?;
                 out = json!({ "xp_awarded": xp, "new_achievements": new });
             }
-            else { out = json!(game::claim(c, owner, sid, &v, None, None)?); }
-            c.execute("UPDATE corrections SET vehicle_id = ?2 WHERE id = ?1", params![id, v])?;
+            else { out = json!(game::claim(c, owner, sid, &v, None, None).await?); }
+            c.execute("UPDATE corrections SET vehicle_id = ?2 WHERE id = ?1", params![id, v.as_str()]).await?;
         }
-        c.execute("UPDATE corrections SET status = ?2, reviewed_by = ?3 WHERE id = ?1", params![id, if q.approve { "approved" } else { "rejected" }, u.id])?;
+        c.execute("UPDATE corrections SET status = ?2, reviewed_by = ?3 WHERE id = ?1", params![id, if q.approve { "approved" } else { "rejected" }, u.id]).await?;
         Ok(Json(out))
     }).await
 }
@@ -326,41 +327,41 @@ async fn mod_review(State(app): State<App>, u: User, Path(id): Path<i64>, Json(q
 #[derive(Deserialize)]
 struct FriendReq { username: String }
 
-fn user_id(c: &Connection, name: &str) -> Result<i64> { Ok(c.query_row("SELECT id FROM users WHERE username = ?1", [name], |r| r.get(0))?) }
+async fn user_id(c: &Connection, name: &str) -> Result<i64> { c.query_row("SELECT id FROM users WHERE username = ?1", [name], |r| r.get(0)).await }
 
 async fn add_friend(State(app): State<App>, u: User, Json(q): Json<FriendReq>) -> Result<StatusCode> {
-    if !app.limits.allow(format!("f{}", u.id), 20.0, 3600.0) { return Err(Error::TooMany); }
-    tx(&app, move |c| {
-        let o = user_id(c, &q.username)?;
+    crate::limit::check(&app, format!("f{}", u.id), 20.0, 3600.0).await?;
+    tx(&app, async move |c| {
+        let o = user_id(c, &q.username).await?;
         if o == u.id { return Err(Error::Bad("cannot befriend yourself")); }
         // If they already asked us, this accepts their request.
-        if c.execute("UPDATE friends SET accepted = 1 WHERE requester = ?1 AND addressee = ?2", params![o, u.id])? == 0 {
-            c.execute("INSERT INTO friends (requester, addressee) VALUES (?1, ?2) ON CONFLICT DO NOTHING", params![u.id, o])?;
+        if c.execute("UPDATE friends SET accepted = 1 WHERE requester = ?1 AND addressee = ?2", params![o, u.id]).await? == 0 {
+            c.execute("INSERT INTO friends (requester, addressee) VALUES (?1, ?2) ON CONFLICT DO NOTHING", params![u.id, o]).await?;
         }
         Ok(StatusCode::CREATED)
     }).await
 }
 
 async fn accept_friend(State(app): State<App>, u: User, Path(name): Path<String>) -> Result<StatusCode> {
-    let n = tx(&app, move |c| Ok(c.execute("UPDATE friends SET accepted = 1 WHERE requester = ?1 AND addressee = ?2", params![user_id(c, &name)?, u.id])?)).await?;
+    let n = tx(&app, async move |c| Ok(c.execute("UPDATE friends SET accepted = 1 WHERE requester = ?1 AND addressee = ?2", params![user_id(c, &name).await?, u.id]).await?)).await?;
     if n == 0 { Err(Error::NotFound) } else { Ok(StatusCode::NO_CONTENT) }
 }
 
 async fn remove_friend(State(app): State<App>, u: User, Path(name): Path<String>) -> Result<StatusCode> {
-    tx(&app, move |c| { let o = user_id(c, &name)?; Ok(c.execute("DELETE FROM friends WHERE (requester = ?1 AND addressee = ?2) OR (requester = ?2 AND addressee = ?1)", params![u.id, o])?) }).await?;
+    tx(&app, async move |c| { let o = user_id(c, &name).await?; Ok(c.execute("DELETE FROM friends WHERE (requester = ?1 AND addressee = ?2) OR (requester = ?2 AND addressee = ?1)", params![u.id, o]).await?) }).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 async fn friends(State(app): State<App>, u: User) -> Result<Json<Value>> {
-    tx(&app, move |c| list(c, "SELECT u.username, f.accepted, f.addressee = ?1 FROM friends f JOIN users u ON u.id = CASE WHEN f.requester = ?1 THEN f.addressee ELSE f.requester END WHERE ?1 IN (f.requester, f.addressee) ORDER BY u.username", [u.id], |r| Ok(json!({
-        "username": r.get::<_, String>(0)?, "accepted": r.get::<_, bool>(1)?, "incoming": r.get::<_, bool>(2)? })))).await
+    tx(&app, async move |c| list(c, "SELECT u.username, f.accepted, f.addressee = ?1 FROM friends f JOIN users u ON u.id = CASE WHEN f.requester = ?1 THEN f.addressee ELSE f.requester END WHERE ?1 IN (f.requester, f.addressee) ORDER BY u.username", [u.id], |r| Ok(json!({
+        "username": r.get::<String>(0)?, "accepted": r.get::<bool>(1)?, "incoming": r.get::<bool>(2)? }))).await).await
 }
 
 async fn leaderboard(State(app): State<App>, u: User) -> Result<Json<Value>> {
     // The region is shown to friends: it is self-declared and sets tiers, so a visible "Elsewhere" for a Gulf driver is
     // the check a friends-only board can make without asking anyone for their location.
-    tx(&app, move |c| list(c, "SELECT u.username, COALESCE((SELECT SUM(amount) FROM xp_events x WHERE x.user_id = u.id), 0) AS xp, u.region,
+    tx(&app, async move |c| list(c, "SELECT u.username, COALESCE((SELECT SUM(amount) FROM xp_events x WHERE x.user_id = u.id), 0) AS xp, u.region,
         (SELECT COUNT(DISTINCT vehicle_id) FROM sightings s WHERE s.user_id = u.id AND s.claimed_at IS NOT NULL) FROM users u
         WHERE u.id = ?1 OR u.id IN (SELECT addressee FROM friends WHERE requester = ?1 AND accepted = 1 UNION SELECT requester FROM friends WHERE addressee = ?1 AND accepted = 1)
-        ORDER BY xp DESC, u.username LIMIT 200", [u.id], |r| { let xp: i64 = r.get(1)?; Ok(json!({ "username": r.get::<_, String>(0)?, "xp": xp, "level": game::level(xp), "region": r.get::<_, Option<String>>(2)?, "unique_vehicles": r.get::<_, i64>(3)? })) })).await
+        ORDER BY xp DESC, u.username LIMIT 200", [u.id], |r| { let xp: i64 = r.get(1)?; Ok(json!({ "username": r.get::<String>(0)?, "xp": xp, "level": game::level(xp), "region": r.get::<Option<String>>(2)?, "unique_vehicles": r.get::<i64>(3)? })) }).await).await
 }

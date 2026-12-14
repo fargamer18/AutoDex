@@ -1,0 +1,4 @@
+# Vercel builds with an older Rust; RTen needs 1.94. Matches the version the tests ran with.
+[toolchain]
+channel = "1.99.0"
+profile = "minimal"

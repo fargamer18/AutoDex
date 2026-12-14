@@ -12,7 +12,7 @@ Nothing has been deployed and no cloud resource has been created.
 **Backup:** run `backup.sh` daily. It snapshots the live database safely.
 **Restore:** stop the service, `gunzip` a snapshot over `autodex.db`, delete `autodex.db-wal` and `autodex.db-shm`, start it again.
 **Upgrade:** back up, replace the binary, restart. New tables and indexes are created if missing, and changes to existing
-tables run once at start from the numbered list in `server/src/lib.rs` (`PRAGMA user_version` records how far a database is).
+tables run once at start from the numbered list in `server/src/lib.rs` (the `meta` table and `PRAGMA user_version` record how far a database is; `autodex-server migrate` does the same by hand).
 A migration runs in one transaction: it either completes or leaves the database as it was.
 
 ## Settings

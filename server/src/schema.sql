@@ -69,3 +69,13 @@ CREATE TABLE IF NOT EXISTS corrections (
   vehicle_id TEXT REFERENCES vehicles(id), note TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected')),
   reviewed_by INTEGER REFERENCES users(id) ON DELETE SET NULL, created_at INTEGER NOT NULL
 ) STRICT;
+
+-- Schema version, for databases where PRAGMA user_version cannot be set (Turso). Local files keep user_version as well.
+CREATE TABLE IF NOT EXISTS meta (
+  key TEXT PRIMARY KEY, value INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
+
+-- Rate-limit buckets shared by serverless instances (src/limit.rs). The key is a keyed hash; rows go once refilled.
+CREATE TABLE IF NOT EXISTS rate_limits (
+  key BLOB PRIMARY KEY, tokens REAL NOT NULL, at REAL NOT NULL, full_at REAL NOT NULL
+) STRICT, WITHOUT ROWID;

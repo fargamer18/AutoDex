@@ -6,10 +6,13 @@ pub enum Error {
 }
 pub type Result<T> = std::result::Result<T, Error>;
 
-impl From<rusqlite::Error> for Error {
-    fn from(e: rusqlite::Error) -> Self {
-        if matches!(e, rusqlite::Error::QueryReturnedNoRows) { Error::NotFound } else { Error::Internal(e.to_string()) }
-    }
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{self:?}") }
+}
+impl std::error::Error for Error {}
+
+impl From<libsql::Error> for Error {
+    fn from(e: libsql::Error) -> Self { Error::Internal(e.to_string()) }
 }
 impl From<autodex_core::Error> for Error {
     fn from(e: autodex_core::Error) -> Self {

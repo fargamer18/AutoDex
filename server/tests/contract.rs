@@ -6,7 +6,7 @@
 //!
 //! Changing a response? Update the server, then regenerate and review the diff:
 //!     AUTODEX_WRITE_CONTRACT=1 cargo test --test contract
-use autodex_server::{App, Config, app, catalog, devmodel::DevModel, open_db, routes::router, tx, vision::{Box4, PlateFinder}};
+use autodex_server::{db::{Q, Target}, App, Config, app, catalog, devmodel::DevModel, open_db, routes::router, tx, vision::{Box4, PlateFinder}};
 use axum::{body::Body, http::Request};
 use http_body_util::BodyExt;
 use image::{ImageFormat, Rgb, RgbImage};
@@ -95,9 +95,9 @@ impl S {
 
 #[tokio::test]
 async fn responses_match_the_contract() {
-    let mut db = open_db(Path::new(":memory:")).unwrap();
-    catalog::load(&mut db, Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../taxonomy"))).unwrap();
-    let ids: Vec<String> = db.prepare("SELECT id FROM vehicles ORDER BY id").unwrap().query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect();
+    let db = open_db(Target::Local(":memory:")).await.unwrap();
+    catalog::load(&db, Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../taxonomy"))).await.unwrap();
+    let ids: Vec<String> = db.conn().await.unwrap().list("SELECT id FROM vehicles ORDER BY id", (), |r| r.get(0)).await.unwrap();
     let a = app(db, Some(Box::new(DevModel::new(ids))), Some(Box::new(FakePlates)), Config { model_version: Some("fake-dev".into()), ..Default::default() });
     let write = std::env::var("AUTODEX_WRITE_CONTRACT").is_ok_and(|v| v == "1");
     if write { std::fs::create_dir_all(dir()).unwrap(); }
@@ -137,7 +137,7 @@ async fn responses_match_the_contract() {
     s.ex("friends", "GET", "/v1/friends", "/v1/friends", &alice, None).await;
     s.ex("leaderboard", "GET", "/v1/leaderboard", "/v1/leaderboard", &alice, None).await;
 
-    tx(&a, |c| Ok(c.execute("UPDATE users SET is_moderator = 1 WHERE username = 'bob'", [])?)).await.unwrap();
+    tx(&a, async |c| Ok(c.execute("UPDATE users SET is_moderator = 1 WHERE username = 'bob'", ()).await?)).await.unwrap();
     s.ex("mod_forbidden", "GET", "/v1/mod/corrections", "/v1/mod/corrections", &alice, None).await;
     let list = s.ex("mod_corrections", "GET", "/v1/mod/corrections", "/v1/mod/corrections", &bob, None).await;
     let kid = list[0]["id"].as_i64().unwrap();

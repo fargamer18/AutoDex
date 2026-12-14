@@ -1,8 +1,9 @@
 # Deployment
 
-**Nothing is deployed.** No cloud account or resource has been created. Hosting is an owner decision (issue in milestone
-"Friends-only alpha"). This page covers the standalone server (the primary, working target), the hosting options compared so
-far, and the Vercel + Turso investigation (feasible with changes, not started).
+**Test backend live (2026-12-14):** <https://autodex-beta.vercel.app>, Vercel Hobby (Mumbai, `bom1`) with a Turso free
+database (`autodex-beta`, Mumbai). It runs the **development model** (colour-based, meaningless answers; no model weights are
+deployed), registration is invitation-only, and no tester has been invited. Section 3 has its setup, results and blockers.
+The standalone server (section 1) remains the primary target and works unchanged.
 
 ## 1. Standalone server (primary target, ready)
 
@@ -25,8 +26,16 @@ and p50 123 ms for whole identify requests at 1 CPU / 512 MB with 1600 px upload
 | `AUTODEX_REQUIRE_INVITE` | `0` | `1` = registration needs an invitation code. **Set it on every server reachable from outside** |
 | `AUTODEX_DONATION_URL` | unset | Shown in the app when set |
 | `AUTODEX_FAKE_MODEL` | `0` | `1` = development fake model (docs/DEVELOPMENT.md); refused on non-loopback addresses and with invitations on |
+| `AUTODEX_DB_URL` | unset | A Turso database (`libsql://…`) instead of `AUTODEX_DB`. Needs `AUTODEX_DB_TOKEN` |
+| `AUTODEX_DB_TOKEN` | unset | Turso database token. Only from the environment; never in a file in the repository, never logged |
+| `AUTODEX_LIMIT_SECRET` | unset | 32+ characters. Keeps the account and resource rate limits in the database, keyed-hashed with this secret, so several instances share them. Required on Vercel |
+| `AUTODEX_IP_HEADER` | unset | Header the platform sets with the client address (`x-real-ip` on Vercel). Required on Vercel |
+| `AUTODEX_TEST_DEPLOYMENT` | `0` | Vercel only: `1` = run the development model and add a `Server-Timing` header (time, memory) for benchmarks |
 
-Commands: `autodex-server make-moderator USERNAME`, `autodex-server backup FILE`, `autodex-server add-invite USES [NOTE]`.
+Commands (all work on a local file or, with `AUTODEX_DB_URL`, on Turso): `autodex-server migrate` (schema up to date; the
+standalone server also does this at start), `autodex-server load-catalog` (upsert `AUTODEX_CATALOG`, four statements in all),
+`autodex-server make-moderator USERNAME`, `autodex-server add-invite USES [NOTE]` (prints the code once),
+`autodex-server backup FILE` (local files only; Turso keeps its own point-in-time copies).
 
 ## 2. Hosting options compared (2026-12-13, see docs/beta-release.md)
 
@@ -40,61 +49,90 @@ Commands: `autodex-server make-moderator USERNAME`, `autodex-server backup FILE`
 
 All options must keep: HTTPS, invitation codes on, no paid billing, no account created without the owner's approval.
 
-## 3. Vercel Hobby + Turso free tier (investigated 2026-12-14, not started)
+## 3. Vercel Hobby + Turso free tier (test backend deployed 2026-12-14)
 
-Verdict: **feasible for a small friends-only beta after the changes below.** The recognition core is unchanged. Facts are
-from the providers' pages on 2026-12-14; recheck before acting.
+Investigation: [reports/vercel-turso-feasibility.md](../reports/vercel-turso-feasibility.md). Measurements and test log:
+[reports/vercel-turso-deployment-2026-12-14.md](../reports/vercel-turso-deployment-2026-12-14.md).
 
-### Limits that matter (as published)
+### What runs where
+
+| Part | Where | Notes |
+|---|---|---|
+| API | Vercel project `autodex-beta`, one Rust function (`deploy/vercel/api/autodex.rs`), region `bom1` | Same `router()` as the standalone server behind `VercelLayer`; a catch-all rewrite sends every path to it |
+| Database | Turso `autodex-beta`, `aws-ap-south-1`, libSQL engine (not the newer Turso engine), group `default` | Schema version 2 (`meta` table), 24 vehicles |
+| Secrets | Vercel environment variables of type Sensitive; the owner's copy in `~/.config/autodex/turso-beta.env` (mode 600, outside the repository) | `AUTODEX_DB_URL`, `AUTODEX_DB_TOKEN`, `AUTODEX_LIMIT_SECRET` |
+| Settings | Vercel environment variables | `AUTODEX_REQUIRE_INVITE=1`, `AUTODEX_IP_HEADER=x-real-ip`, `AUTODEX_TEST_DEPLOYMENT=1`; `AUTODEX_DONATION_URL` is **not** set |
+
+The function refuses to start without invitation-only registration, the limit secret, the address header, database
+credentials, or a database at the schema version it was built for. It never changes the schema or the catalogue.
+
+### Owner operations
+
+    deploy/vercel/deploy.sh --check     # build the function locally from the committed Cargo.lock; no upload
+    deploy/vercel/deploy.sh --prod      # upload and deploy (Vercel builds it; about 2 minutes)
+    set -a; . ~/.config/autodex/turso-beta.env; set +a
+    autodex-server migrate              # before deploying a build with a new migration
+    AUTODEX_CATALOG=taxonomy autodex-server load-catalog
+    autodex-server add-invite 1 "name"  # one tester, one code
+    AUTODEX_TEST_INVITES=code1,code2 python3 dev/verify_deployment.py https://autodex-beta.vercel.app
+
+`deploy.sh` copies an allowlist (this folder, `server/`, `core/`) into `~/.cache/autodex-vercel`, refuses any file that is
+not source, and deploys from there: weights, data, databases and keys cannot be uploaded. `rust-toolchain.toml` pins Rust
+1.99.0 because Vercel's default (1.92.0) is too old for RTen 0.28.
+
+To turn the development model off (identify answers 503 until real recognition is allowed):
+`vercel env rm AUTODEX_TEST_DEPLOYMENT production` in `~/.cache/autodex-vercel`, then `deploy/vercel/deploy.sh --prod`.
+
+### Code changes made for this target (all also used by the standalone server)
+
+1. Database layer on the `libsql` crate (local file or remote Turso); requests run as async IMMEDIATE transactions (`tx`).
+2. Duplicate detection compares hashes in Rust (`db::hamming`); the SQL `hamming()` function is gone (remote clients cannot
+   register functions). The differential tests against a full scan still pass.
+3. Schema version in a `meta` table (Turso refuses `PRAGMA user_version = N`); local files keep the pragma too.
+4. Schema and migrations sent one statement at a time (Turso's batch parser rejects `STRICT` tables).
+5. Catalogue upserts as one JSON parameter per file (`json_each`); unchanged rows are not rewritten. 49 s became 4.9 s
+   from the owner's machine for the 24-vehicle catalogue, and the statement count no longer grows with the catalogue.
+6. Shared rate limits (register, login, password, identify, friend requests) in a `rate_limits` table, one atomic
+   statement per check, keys stored as a keyed SHA-256. The 120 requests/minute flood limit per user stays per instance.
+7. Client address from the platform header. 8. `migrate` and `load-catalog` commands; neither runs on a cold start.
+
+### Limits that matter (as published, 2026-12-14)
 
 | Vercel Hobby | Turso free |
 |---|---|
-| Personal, non-commercial use only (Terms). Whether a donation link counts is unclear: keep `AUTODEX_DONATION_URL` unset there | 100 databases, 5 GB storage |
-| Request body 4.5 MB (fixed for Rust) | 500 M rows read, 10 M rows written per month |
-| 2 GB / 1 vCPU per function, 300 s max duration, one region | **Any exceeded limit blocks the database** |
-| 4 h active CPU, 360 GB-h provisioned memory, 1 M invocations per month; exceeding can pause the team | |
-| Rust runtime (`vercel_runtime` 2.x, `axum` feature, `VercelLayer`): **beta**; read-only filesystem except 500 MB `/tmp` | |
+| Personal, non-commercial use only (Terms). Keep `AUTODEX_DONATION_URL` unset there | 100 databases, 5 GB storage |
+| Request body 4.5 MB. The app sends at most 4 photos of 1280 px JPEG at quality 88, about 2 MB at most | 500 M rows read, 10 M rows written per month |
+| 2 GB / 1 vCPU per function, one region, 300 s max duration | Overages disabled on the free plan: **an exceeded limit blocks the database** |
+| 4 h active CPU, 360 GB-h provisioned memory, 1 M invocations per month | |
+| Rust runtime: **beta** | |
 
-### Required changes
+### Measured (2026-12-14, development model, function in `bom1`, database in `aws-ap-south-1`)
 
-| # | Change | Size | Why |
-|---|---|---|---|
-| 1 | `api/autodex.rs` entry point: `vercel_runtime` + `VercelLayer` around the existing `router()`; catch-all rewrite in `vercel.json`. `main.rs` stays for the standalone server | S | serverless entry |
-| 2 | Model files compiled into the binary (`include_bytes!`, 12.6 MB FP16) and loaded once into a `static OnceLock` before `run()`, so warm invocations reuse them. Deploy with `vercel build` + `vercel deploy --prebuilt` from the owner's machine: weights never enter git | S | no documented way to bundle data files for Rust functions; keeps weights private |
-| 3 | Database layer on the `libsql` crate (local file for standalone, remote for Turso): `tx()` and about 35 closures become async. SQL text mostly unchanged | L | rusqlite is sync and local-only |
-| 4 | Replace the SQL `hamming()` function: fetch band candidates by key, compare in Rust (`game.rs` duplicate checks) | M | remote libSQL clients cannot register custom functions |
-| 5 | Client address from `x-vercel-forwarded-for` (`ConnectInfo` is absent under `VercelLayer`) | S | otherwise every client shares one rate-limit bucket |
-| 6 | Shared rate limiter in a database table for register, login, password, identify, friend requests; the general 120/min per user stays in memory (storing it would cost a write per request) | M | instances do not share memory |
-| 7 | Catalogue load and migrations become explicit commands, not part of start-up | S | a cold start would rewrite the catalogue and burn the write allowance (about 6,000+ rows at full catalogue size) |
-| 8 | Upload cap 4.4 MB per request on this target; the app already sends 1280 px JPEG at quality 88 (about 0.15-0.4 MB each, estimate) | S | clean 413 instead of the platform's |
-| 9 | Verify on a free Turso database: `foreign_keys` (account deletion relies on `ON DELETE CASCADE`), STRICT tables, partial indexes, `FILTER`, which engine a new database gets | S | compatibility unknowns |
+Time inside the function (Server-Timing): one database transaction about 18 ms (median); authenticated reads 40-50 ms;
+identify of one 320x240 photo 182 ms; claim 207 ms; registration 214 ms (Argon2id). Resident memory 7-9 MB. Cold start
+about 1.1 s more than a warm request, seen from the owner's machine. Every statement is a network round trip (about 4 ms,
+derived from the 18 ms transaction), so claims, with the most statements, are the slowest route.
 
-Kept as they are: interactive `IMMEDIATE` transactions (supported remotely; each statement is a network round trip, so measure
-claim latency), per-instance semaphores, Argon2 settings, all game and security rules.
+### Expected consumption (estimates, not measured on the usage page)
 
-### Budget (estimates, to be measured)
+- Active CPU: most request time is spent waiting on Turso, which is not active CPU. With the real model, inference is about
+  23 ms per photo (PC figure): thousands of identifications per month fit in 4 h.
+- Provisioned memory is probably the tighter limit: 360 GB-h is about 180 instance-hours at 2 GB. A small friends beta
+  should stay well inside; check the Vercel usage page after the first week.
+- Turso: a claim writes about 10 rows; a whole-catalogue Pokédex read costs one row per vehicle (6,000 at full size).
 
-- Active CPU: an identify of 4 photos is probably around 150 ms of CPU, so the 4 h allowance covers tens of thousands per month.
-  Argon2 costs 50-100 ms per login or registration. Waiting on Turso is not active CPU.
-- Provisioned memory: at a fixed 2 GB, 360 GB-h is about 180 instance-hours per month, counted while an instance is busy,
-  including database waits: probably the tighter limit.
-- Rows read: `/v1/pokedex` without `make` reads the whole catalogue (about 6,000 rows at full size), so paging matters.
+### Blockers before real testers
 
-### Benchmark plan (after approval; needs owner-created free accounts, no card on file)
-
-Test project with invitations on: 20 cold starts, 200 warm identifies, Turso round-trip times for claim, login and register,
-peak memory, active CPU from the usage page, database and function in the same region.
-
-### Catalogue and embedding index on this target
-
-Catalogue rows in Turso are small. The embedding index (about 30 MB, estimate) belongs in the function bundle, not in the
-database, because vector search would count rows read.
-
-Sources (read 2026-12-14): Vercel Rust runtime docs and guide, Vercel functions limits, Hobby plan page, Vercel Terms, Turso
-pricing page, libSQL custom-function issue. Full write-up: [reports/vercel-turso-feasibility.md](../reports/vercel-turso-feasibility.md).
+1. **Model hosting rights** (owner decision, issue "weights"): until resolved the deployment keeps the development model or
+   none. Bundling the real model (`include_bytes!`, about 9 MB FP16) is not done; it will raise memory by roughly the
+   standalone envelope (about 225 MB peak under load).
+2. **Hobby is non-commercial.** Fine for a free friends beta; a donation link or any income needs a different plan or host.
+3. **Rust runtime in beta;** `vercel logs` returned no records for this function, so errors are only visible in the dashboard.
+4. **Turn `AUTODEX_TEST_DEPLOYMENT` off** before giving invites to anyone outside the team, so nobody mistakes the
+   development model for recognition.
 
 ## 4. Android connectivity
 
 Release builds accept only `https://` server addresses (`android/src/Policy.kt`) and have no address built in: testers type
 it. Any of the options above works with the existing release APK once it has a valid certificate (Caddy with Let's Encrypt
-on a VM, or the `*.vercel.app` certificate).
+on a VM, or the `*.vercel.app` certificate). For the test backend testers type `https://autodex-beta.vercel.app`.

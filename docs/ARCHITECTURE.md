@@ -65,7 +65,8 @@ Schema: `server/src/schema.sql`.
 - `user_achievements`: milestones and completed challenges. Challenges are derived from the catalogue, not stored.
 
 Deleting an account cascades to everything belonging to it. Changes to existing tables are numbered migrations in
-`server/src/lib.rs`, recorded in `PRAGMA user_version`. Scaling the catalogue: docs/CATALOGUE.md and reports/scalability.md.
+`server/src/lib.rs`, recorded in the `meta` table (and `PRAGMA user_version` on local files). The server reaches SQLite
+through libSQL: a local file, or Turso for the Vercel deployment (docs/DEPLOYMENT.md section 3). Scaling the catalogue: docs/CATALOGUE.md and reports/scalability.md.
 
 ## Model portability
 

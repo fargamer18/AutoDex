@@ -4,6 +4,11 @@ Version codes rise by one with every release (`android/version.properties`). Eac
 
 ## Unreleased (development only, no app change)
 
+- Server: database layer moved from rusqlite to libSQL (local file or Turso). No change to any route or response (contract
+  test). New: `migrate` and `load-catalog` commands, shared database rate limits (`AUTODEX_LIMIT_SECRET`), platform
+  address header (`AUTODEX_IP_HEADER`), schema migration 2 (`rate_limits`).
+- Vercel test backend: `deploy/vercel/` (function, config, allowlist deploy script), live at autodex-beta.vercel.app with
+  the development model; `dev/verify_deployment.py` end-to-end checks (25 pass).
 - Collaboration workspace: AGENTS.md / CLAUDE.md, onboarding, development, API, ML, deployment, catalogue and known-issues
   documents; documents moved under `docs/` and `reports/`.
 - Server: development fake model (`AUTODEX_FAKE_MODEL=1`, loopback only) and an API contract test against

@@ -1,4 +1,4 @@
-use autodex_server::{App, Config, app, catalog, open_db, routes::router, tx, vision::{Box4, Classifier, Meta, PlateFinder}};
+use autodex_server::{db::{Q, Target, params}, App, Config, app, catalog, open_db, routes::router, tx, vision::{Box4, Classifier, Meta, PlateFinder}};
 use axum::{body::Body, http::{Request, StatusCode}};
 use http_body_util::BodyExt;
 use image::{ImageFormat, Rgb, RgbImage};
@@ -19,9 +19,9 @@ impl Classifier for Fake {
 struct FakePlates;
 impl PlateFinder for FakePlates { fn plates(&self, _: &RgbImage) -> autodex_server::vision::Result<Vec<Box4>> { Ok(vec![[0.25, 0.5, 0.75, 0.625]]) } }
 
-fn setup() -> App {
-    let mut db = open_db(Path::new(":memory:")).unwrap();
-    assert_eq!(catalog::load(&mut db, Path::new("../taxonomy")).unwrap(), 24);
+async fn setup() -> App {
+    let db = open_db(Target::Local(":memory:")).await.unwrap();
+    assert_eq!(catalog::load(&db, Path::new("../taxonomy")).await.unwrap(), 24);
     let classes = ["toyota-land-cruiser-j70", "toyota-land-cruiser-j80", "nissan-patrol-y60", "ferrari-458"].map(String::from).to_vec();
     app(db, Some(Box::new(Fake(Meta { classes, temperature: 1.0, threshold: 0.6, size: 224, note: Some("test model".into()) }))), Some(Box::new(FakePlates)), Config { trust_proxy: true, ..Default::default() })
 }
@@ -65,7 +65,7 @@ async fn claim(a: &App, t: &str, sid: &Value, v: &str) -> (StatusCode, Value) { 
 
 #[tokio::test]
 async fn catch_flow_xp_and_duplicates() {
-    let a = setup();
+    let a = setup().await;
     let (t, o) = (user(&a, "alice").await, user(&a, "bob").await);
     let (s, v) = identify(&a, &t, &[photo(true, 1), photo(true, 2)]).await;
     assert_eq!((s, &v["known"]), (StatusCode::OK, &json!(true)), "{v}");
@@ -95,7 +95,7 @@ async fn catch_flow_xp_and_duplicates() {
 
 #[tokio::test]
 async fn unknown_needs_moderated_correction() {
-    let a = setup();
+    let a = setup().await;
     let (t, m) = (user(&a, "alice").await, user(&a, "mod").await);
     let (_, v) = identify(&a, &t, &[photo(false, 1)]).await;
     assert_eq!((&v["known"], &v["predictions"]), (&json!(false), &json!([])));
@@ -107,7 +107,7 @@ async fn unknown_needs_moderated_correction() {
     assert_eq!(get(&a, "/v1/me", &t).await.1["xp"], 0);
     assert_eq!(get(&a, "/v1/mod/corrections", &t).await.0, StatusCode::FORBIDDEN);
     assert_eq!(js(&a, "POST", "/v1/mod/corrections/1", &t, json!({"approve": true})).await.0, StatusCode::FORBIDDEN);
-    tx(&a, |c| Ok(c.execute("UPDATE users SET is_moderator = 1", [])?)).await.unwrap();
+    tx(&a, async |c| Ok(c.execute("UPDATE users SET is_moderator = 1", ()).await?)).await.unwrap();
     // Even a moderator cannot approve their own correction.
     assert_eq!(js(&a, "POST", "/v1/mod/corrections/1", &t, json!({"approve": true})).await.0, StatusCode::FORBIDDEN);
     let (s, v) = js(&a, "POST", "/v1/mod/corrections/1", &m, json!({"approve": true})).await;
@@ -117,7 +117,7 @@ async fn unknown_needs_moderated_correction() {
 
 #[tokio::test]
 async fn friends_and_leaderboard_are_mutual() {
-    let a = setup();
+    let a = setup().await;
     let (t, o) = (user(&a, "alice").await, user(&a, "bob").await);
     assert_eq!(js(&a, "POST", "/v1/friends", &t, json!({"username": "bob"})).await.0, StatusCode::CREATED);
     assert_eq!(get(&a, "/v1/leaderboard", &t).await.1.as_array().unwrap().len(), 1);
@@ -132,7 +132,7 @@ async fn friends_and_leaderboard_are_mutual() {
 
 #[tokio::test]
 async fn auth_rules() {
-    let a = setup();
+    let a = setup().await;
     let t = user(&a, "alice").await;
     for u in ["/v1/me", "/v1/garage", "/v1/pokedex", "/v1/leaderboard", "/v1/mod/corrections"] {
         assert_eq!(get(&a, u, "").await.0, StatusCode::UNAUTHORIZED, "{u}");
@@ -152,7 +152,7 @@ async fn auth_rules() {
 
 #[tokio::test]
 async fn bad_uploads_and_account_deletion() {
-    let a = setup();
+    let a = setup().await;
     let t = user(&a, "alice").await;
     assert_eq!(identify(&a, &t, &[]).await.0, StatusCode::BAD_REQUEST);
     assert_eq!(identify(&a, &t, &[b"<svg/>".to_vec()]).await.0, StatusCode::BAD_REQUEST);
@@ -166,7 +166,7 @@ async fn bad_uploads_and_account_deletion() {
     assert_eq!(get(&a, "/v1/me", &t).await.0, StatusCode::OK);
     assert_eq!(js(&a, "DELETE", "/v1/me", &t, json!({"password": "correct horse"})).await.0, StatusCode::NO_CONTENT);
     for table in ["users", "sessions", "sightings", "photo_hashes", "photo_bands", "xp_events", "user_achievements"] {
-        let n: i64 = tx(&a, move |c| Ok(c.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0))?)).await.unwrap();
+        let n: i64 = tx(&a, async move |c| Ok(c.query_row(&format!("SELECT COUNT(*) FROM {table}"), (), |r| r.get(0)).await?)).await.unwrap();
         assert_eq!(n, 0, "{table}");
     }
 }
@@ -197,26 +197,26 @@ fn jpeg_with_exif(mark: &[u8; 16]) -> Vec<u8> {
 
 #[tokio::test]
 async fn every_private_route_needs_a_live_session() {
-    let a = setup();
+    let a = setup().await;
     let t = user(&a, "alice").await;
     let routes = [("POST", "/v1/identify"), ("GET", "/v1/me"), ("DELETE", "/v1/me"), ("GET", "/v1/pokedex"), ("GET", "/v1/vehicles/ferrari-458"), ("GET", "/v1/garage"),
         ("GET", "/v1/challenges"), ("GET", "/v1/achievements"), ("POST", "/v1/sightings/1/claim"), ("POST", "/v1/sightings/1/correction"), ("DELETE", "/v1/sightings/1"),
         ("GET", "/v1/friends"), ("POST", "/v1/friends"), ("POST", "/v1/friends/alice/accept"), ("DELETE", "/v1/friends/alice"), ("GET", "/v1/leaderboard"),
         ("GET", "/v1/mod/corrections"), ("POST", "/v1/mod/corrections/1"),
         ("POST", "/v1/auth/password"), ("POST", "/v1/auth/logout-all"), ("PUT", "/v1/me/region"), ("GET", "/v1/pokedex/makes"), ("GET", "/v1/vehicles?q=toyota"), ("GET", "/v1/pokedex?make=Toyota")];
-    tx(&a, |c| { c.execute("INSERT INTO sessions SELECT x'00', user_id, 1 FROM sessions", [])?; Ok(()) }).await.unwrap();
+    tx(&a, async |c| { c.execute("INSERT INTO sessions SELECT x'00', user_id, 1 FROM sessions", ()).await?; Ok(()) }).await.unwrap();
     for (m, u) in routes {
         for tok in ["", "nonsense", &t[..63], &t.to_uppercase(), "' OR 1=1 --"] {
             assert_eq!(call(&a, m, u, tok, "application/json", b"{}".to_vec()).await.0, StatusCode::UNAUTHORIZED, "{m} {u} {tok}");
         }
     }
-    tx(&a, |c| Ok(c.execute("UPDATE sessions SET expires_at = 1", [])?)).await.unwrap();
+    tx(&a, async |c| Ok(c.execute("UPDATE sessions SET expires_at = 1", ()).await?)).await.unwrap();
     for (m, u) in routes { assert_eq!(call(&a, m, u, &t, "application/json", b"{}".to_vec()).await.0, StatusCode::UNAUTHORIZED, "expired: {m} {u}"); }
 }
 
 #[tokio::test]
 async fn users_cannot_touch_each_other_or_promote_themselves() {
-    let a = setup();
+    let a = setup().await;
     let (s, v) = js(&a, "POST", "/v1/auth/register", "", json!({"username": "mallory", "password": "correct horse", "is_moderator": true, "moderator": 1})).await;
     assert_eq!(s, StatusCode::CREATED);
     let (bad, t) = (v["token"].as_str().unwrap().to_string(), user(&a, "alice").await);
@@ -238,8 +238,8 @@ async fn users_cannot_touch_each_other_or_promote_themselves() {
 
 #[tokio::test]
 async fn malformed_and_oversized_uploads_are_client_errors() {
-    let a = setup();
-    let fresh = || async { tx(&a, |c| Ok(c.execute("DELETE FROM users", [])?)).await.unwrap(); };
+    let a = setup().await;
+    let fresh = || async { tx(&a, async |c| Ok(c.execute("DELETE FROM users", ()).await?)).await.unwrap(); };
     // A PNG and a JPEG header claiming huge dimensions, without the pixels.
     let mut png = photo(true, 1);
     png[16..24].copy_from_slice(&[0, 0, 0xff, 0xff, 0, 0, 0xff, 0xff]);
@@ -272,9 +272,9 @@ async fn malformed_and_oversized_uploads_are_client_errors() {
 async fn tx_user(a: &App, name: &str) -> String {
     let (tok, name) = (format!("{name:x<64}"), name.to_string());
     let h = <sha2::Sha256 as sha2::Digest>::digest(tok.as_bytes()).to_vec();
-    tx(a, move |c| {
-        c.execute("INSERT INTO users (username, password_hash, created_at) VALUES (?1, 'x', 0)", [name])?;
-        c.execute("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?1, ?2, 99999999999)", rusqlite::params![h, c.last_insert_rowid()])?;
+    tx(a, async move |c| {
+        c.execute("INSERT INTO users (username, password_hash, created_at) VALUES (?1, 'x', 0)", [name]).await?;
+        c.execute("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?1, ?2, 99999999999)", params![h, c.last_insert_rowid()]).await?;
         Ok(())
     }).await.unwrap();
     tok
@@ -298,7 +298,7 @@ fn mutated_images_never_panic_the_decoder() {
 
 #[tokio::test]
 async fn exif_is_applied_then_never_stored() {
-    let a = setup();
+    let a = setup().await;
     let t = user(&a, "alice").await;
     let mark = b"SECRETLOCATION42";
     let j = jpeg_with_exif(mark);
@@ -308,15 +308,15 @@ async fn exif_is_applied_then_never_stored() {
     let (s, v) = identify(&a, &t, &[j]).await;
     assert_eq!(s, StatusCode::OK, "{v}");
     claim(&a, &t, &v["sighting_id"], "toyota-land-cruiser-j70").await;
-    let dump = tx(&a, |c| { // every row of every table, as bytes
-        let names: Vec<String> = c.prepare("SELECT name FROM sqlite_master WHERE type = 'table'")?.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
+    let dump = tx(&a, async |c| { // every row of every table, as bytes
+        let names: Vec<String> = c.list("SELECT name FROM sqlite_master WHERE type = 'table'", (), |r| r.get(0)).await?;
         let mut out = vec![];
         for n in names {
-            let mut st = c.prepare(&format!("SELECT * FROM {n}"))?;
-            let k = st.column_count();
-            let mut rows = st.query([])?;
-            while let Some(r) = rows.next()? { for i in 0..k { match r.get_ref(i)? {
-                rusqlite::types::ValueRef::Text(b) | rusqlite::types::ValueRef::Blob(b) => out.extend(b),
+            let mut rows = c.query(&format!("SELECT * FROM {n}"), ()).await?;
+            let k = rows.column_count();
+            while let Some(r) = rows.next().await? { for i in 0..k { match r.get_value(i)? {
+                autodex_server::db::Value::Text(b) => out.extend(b.into_bytes()),
+                autodex_server::db::Value::Blob(b) => out.extend(b),
                 v => out.extend(format!("{v:?}").bytes()),
             } } }
         }
@@ -329,7 +329,7 @@ async fn exif_is_applied_then_never_stored() {
 
 #[tokio::test]
 async fn plates_specs_and_rarity_are_reported_honestly() {
-    let a = setup();
+    let a = setup().await;
     let t = user(&a, "alice").await;
     let (_, v) = identify(&a, &t, &[photo(true, 1), photo(true, 2)]).await;
     assert_eq!(v["plates"], json!([[[0.25, 0.5, 0.75, 0.625]], [[0.25, 0.5, 0.75, 0.625]]]));
@@ -343,11 +343,11 @@ async fn plates_specs_and_rarity_are_reported_honestly() {
 }
 
 async fn xp_of(a: &App, t: &str) -> i64 { get(a, "/v1/me", t).await.1["xp"].as_i64().unwrap() }
-async fn age(a: &App, sql: &'static str, secs: i64) { tx(a, move |c| Ok(c.execute(sql, [secs])?)).await.unwrap(); }
+async fn age(a: &App, sql: &'static str, secs: i64) { tx(a, async move |c| Ok(c.execute(sql, [secs]).await?)).await.unwrap(); }
 
 #[tokio::test]
 async fn region_belongs_to_the_account() {
-    let a = setup();
+    let a = setup().await;
     let t = user(&a, "alice").await;
     assert_eq!(get(&a, "/v1/me", &t).await.1["region"], Value::Null);
     // The first identification sets it; naming another region later is refused instead of paying that region's tiers.
@@ -371,7 +371,7 @@ async fn region_belongs_to_the_account() {
 
 #[tokio::test]
 async fn picking_a_rarer_alternative_pays_the_first_choice() {
-    let a = setup();
+    let a = setup().await;
     let t = user(&a, "alice").await;
     // The fake model's first choice is J70 (GCC tier 1, 10 XP); J80 is offered second (GCC tier 2, 25 XP).
     let (_, v) = identify(&a, &t, &[photo(true, 1)]).await;
@@ -383,7 +383,7 @@ async fn picking_a_rarer_alternative_pays_the_first_choice() {
 
 #[tokio::test]
 async fn repeat_catches_of_one_car_pay_three_times_a_day() {
-    let a = setup();
+    let a = setup().await;
     let t = user(&a, "alice").await;
     let mut got = vec![];
     for seed in 21..26 {
@@ -401,9 +401,9 @@ async fn repeat_catches_of_one_car_pay_three_times_a_day() {
 
 #[tokio::test]
 async fn achievements_are_paid_even_after_the_daily_cap() {
-    let a = setup();
+    let a = setup().await;
     let t = user(&a, "alice").await;
-    tx(&a, |c| Ok(c.execute("INSERT INTO xp_events (user_id, amount, reason, created_at) SELECT id, 1000, 'catch', strftime('%s') FROM users", [])?)).await.unwrap();
+    tx(&a, async |c| Ok(c.execute("INSERT INTO xp_events (user_id, amount, reason, created_at) SELECT id, 1000, 'catch', strftime('%s') FROM users", ()).await?)).await.unwrap();
     let (_, v) = identify(&a, &t, &[photo(true, 1)]).await;
     let (_, c) = claim(&a, &t, &v["sighting_id"], "toyota-land-cruiser-j70").await;
     assert_eq!((&c["xp_awarded"], &c["new_achievements"]), (&json!(20), &json!(["first_catch"])), "catch XP capped, achievement not: {c}");
@@ -412,18 +412,18 @@ async fn achievements_are_paid_even_after_the_daily_cap() {
 
 #[tokio::test]
 async fn completing_a_set_pays_once() {
-    let a = setup();
+    let a = setup().await;
     let t = user(&a, "alice").await;
     // Ford Mustang: generations I and V form a "generation" set. Claim both through a moderator, as the fake model only knows J70.
     let m = user(&a, "mod").await;
-    tx(&a, |c| Ok(c.execute("UPDATE users SET is_moderator = 1 WHERE username = 'mod'", [])?)).await.unwrap();
-    let mustangs: Vec<String> = tx(&a, |c| Ok(c.prepare("SELECT id FROM vehicles WHERE make = 'Ford' AND model = 'Mustang'")?.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?)).await.unwrap();
+    tx(&a, async |c| Ok(c.execute("UPDATE users SET is_moderator = 1 WHERE username = 'mod'", ()).await?)).await.unwrap();
+    let mustangs: Vec<String> = tx(&a, async |c| c.list("SELECT id FROM vehicles WHERE make = 'Ford' AND model = 'Mustang'", (), |r| r.get(0)).await).await.unwrap();
     assert!(mustangs.len() >= 2, "{mustangs:?}");
     let mut last = Value::Null;
     for (i, v) in mustangs.iter().enumerate() {
         let (_, s) = identify(&a, &t, &[photo(false, 40 + i as u64)]).await;
         js(&a, "POST", &format!("/v1/sightings/{}/correction", s["sighting_id"]), &t, json!({"vehicle_id": v})).await;
-        let id: i64 = tx(&a, |c| Ok(c.query_row("SELECT MAX(id) FROM corrections", [], |r| r.get(0))?)).await.unwrap();
+        let id: i64 = tx(&a, async |c| Ok(c.query_row("SELECT MAX(id) FROM corrections", (), |r| r.get(0)).await?)).await.unwrap();
         last = js(&a, "POST", &format!("/v1/mod/corrections/{id}"), &m, json!({"approve": true})).await.1;
     }
     assert!(last["new_achievements"].as_array().unwrap().iter().any(|k| k == "challenge:generation:Ford Mustang"), "{last}");
@@ -433,7 +433,7 @@ async fn completing_a_set_pays_once() {
 
 #[tokio::test]
 async fn password_change_ends_every_session() {
-    let a = setup();
+    let a = setup().await;
     let t1 = user(&a, "alice").await;
     let t2 = js(&a, "POST", "/v1/auth/login", "", json!({"username": "alice", "password": "correct horse"})).await.1["token"].as_str().unwrap().to_string();
     let (s, _) = js(&a, "POST", "/v1/auth/password", &t1, json!({"password": "wrong password", "new_password": "battery staple"})).await;
@@ -451,27 +451,27 @@ async fn password_change_ends_every_session() {
 
 #[tokio::test]
 async fn abandoned_identifications_expire_for_everyone() {
-    let a = setup();
+    let a = setup().await;
     let (t, o, m) = (user(&a, "alice").await, user(&a, "bob").await, user(&a, "mod").await);
     let mut sids = vec![];
     for i in 0..3 { sids.push(identify(&a, &t, &[photo(false, 60 + i)]).await.1["sighting_id"].clone()); }
     // One waits for a moderator, one was rejected, one was never followed up.
     for s in &sids[..2] { js(&a, "POST", &format!("/v1/sightings/{s}/correction"), &t, json!({"note": "a red car"})).await; }
-    tx(&a, |c| Ok(c.execute("UPDATE users SET is_moderator = 1 WHERE username = 'mod'", [])?)).await.unwrap();
+    tx(&a, async |c| Ok(c.execute("UPDATE users SET is_moderator = 1 WHERE username = 'mod'", ()).await?)).await.unwrap();
     assert_eq!(js(&a, "POST", "/v1/mod/corrections/2", &m, json!({"approve": false})).await.0, StatusCode::OK);
     age(&a, "UPDATE sightings SET created_at = created_at - ?1", 86401).await;
     // Someone else's identification is enough to clear them: alice never comes back.
     identify(&a, &o, &[photo(false, 70)]).await;
-    let left: Vec<(i64, String)> = tx(&a, |c| Ok(c.prepare("SELECT s.id, u.username FROM sightings s JOIN users u ON u.id = s.user_id ORDER BY s.id")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?)).await.unwrap();
+    let left: Vec<(i64, String)> = tx(&a, async |c| c.list("SELECT s.id, u.username FROM sightings s JOIN users u ON u.id = s.user_id ORDER BY s.id", (), |r| Ok((r.get(0)?, r.get(1)?))).await).await.unwrap();
     // Row ids of expired sightings can be reused (no AUTOINCREMENT), so compare owners, not ids.
     assert_eq!(left, [(sids[0].as_i64().unwrap(), "alice".into()), (left[1].0, "bob".into())]);
-    let hashes: i64 = tx(&a, |c| Ok(c.query_row("SELECT COUNT(*) FROM photo_hashes", [], |r| r.get(0))?)).await.unwrap();
+    let hashes: i64 = tx(&a, async |c| Ok(c.query_row("SELECT COUNT(*) FROM photo_hashes", (), |r| r.get(0)).await?)).await.unwrap();
     assert_eq!(hashes, 2);
 }
 
 #[tokio::test]
 async fn catalogue_can_be_browsed_by_make_and_searched() {
-    let a = setup();
+    let a = setup().await;
     let t = user(&a, "alice").await;
     let (_, v) = identify(&a, &t, &[photo(true, 1)]).await;
     claim(&a, &t, &v["sighting_id"], "toyota-land-cruiser-j70").await;
@@ -493,45 +493,49 @@ async fn catalogue_can_be_browsed_by_make_and_searched() {
 }
 
 /// A database made by the previous release opens, gains the new columns, and has its claimed photos in the band index.
-#[test]
-fn old_databases_are_migrated() {
+#[tokio::test]
+async fn old_databases_are_migrated() {
     let dir = std::env::temp_dir().join(format!("autodex-migrate-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("old.db");
     let _ = std::fs::remove_file(&path);
+    let path = path.to_str().unwrap();
     {
-        let c = rusqlite::Connection::open(&path).unwrap();
-        c.execute_batch(include_str!("fixtures/schema_v0.sql")).unwrap();
+        let c = libsql::Builder::new_local(path).build().await.unwrap().connect().unwrap();
+        c.execute_batch(include_str!("fixtures/schema_v0.sql")).await.unwrap();
         c.execute_batch("INSERT INTO users (id, username, password_hash, created_at) VALUES (1, 'old', 'x', 0);
             INSERT INTO sightings (id, user_id, region, created_at, predictions, known, claimed_at) VALUES (1, 1, 'gcc', 0, '[]', 1, 5), (2, 1, 'gcc', 0, '[]', 1, NULL);
-            INSERT INTO photo_hashes VALUES (1, -81985529216486896, 0), (2, 42, 0);").unwrap();
+            INSERT INTO photo_hashes VALUES (1, -81985529216486896, 0), (2, 42, 0);").await.unwrap();
     }
     for _ in 0..2 { // twice: the second open must not migrate again
-        let c = open_db(&path).unwrap();
-        assert_eq!(c.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)).unwrap(), 1);
-        let keys: Vec<i64> = c.prepare("SELECT key FROM photo_bands ORDER BY key").unwrap().query_map([], |r| r.get(0)).unwrap().map(|x| x.unwrap()).collect();
+        let db = open_db(Target::Local(path)).await.unwrap();
+        let c = db.conn().await.unwrap();
+        // Every migration ran, recorded both ways (the pragma for local tools, the meta row for Turso).
+        assert_eq!(c.query_row("PRAGMA user_version", (), |r| r.get::<i64>(0)).await.unwrap(), 2);
+        assert_eq!(c.query_row("SELECT value FROM meta WHERE key = 'schema'", (), |r| r.get::<i64>(0)).await.unwrap(), 2);
+        let keys: Vec<i64> = c.list("SELECT key FROM photo_bands ORDER BY key", (), |r| r.get(0)).await.unwrap();
         let mut want = autodex_server::game::band_keys(-81985529216486896).to_vec(); want.sort();
         assert_eq!(keys, want, "only the claimed photo, all four bands");
-        assert_eq!(c.query_row("SELECT region FROM users", [], |r| r.get::<_, Option<String>>(0)).unwrap(), None);
-        let idx: String = c.query_row("SELECT sql FROM sqlite_master WHERE name = 'xp_user'", [], |r| r.get(0)).unwrap();
+        assert_eq!(c.query_row("SELECT region FROM users", (), |r| r.get::<Option<String>>(0)).await.unwrap(), None);
+        let idx: String = c.query_row("SELECT sql FROM sqlite_master WHERE name = 'xp_user'", (), |r| r.get(0)).await.unwrap();
         assert!(idx.contains("reason"), "{idx}");
-        assert!(c.query_row("SELECT COUNT(*) FROM sqlite_master WHERE name = 'photo_hashes_time'", [], |r| r.get::<_, i64>(0)).unwrap() == 0);
+        assert!(c.query_row("SELECT COUNT(*) FROM sqlite_master WHERE name = 'photo_hashes_time'", (), |r| r.get::<i64>(0)).await.unwrap() == 0);
     }
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[tokio::test]
 async fn sessions_are_capped_and_can_all_be_ended() {
-    let a = setup();
+    let a = setup().await;
     let first = user(&a, "alice").await;
     let mut toks = vec![first.clone()];
     for _ in 0..autodex_server::auth::MAX_SESSIONS {
         // Straight to the session code: the login route's own limit (6 per address and account) would stop the loop.
-        let id: i64 = tx(&a, |c| Ok(c.query_row("SELECT id FROM users", [], |r| r.get(0))?)).await.unwrap();
-        tx(&a, |c| Ok(c.execute("UPDATE sessions SET expires_at = expires_at - 10", [])?)).await.unwrap(); // older ones expire first
+        let id: i64 = tx(&a, async |c| Ok(c.query_row("SELECT id FROM users", (), |r| r.get(0)).await?)).await.unwrap();
+        tx(&a, async |c| Ok(c.execute("UPDATE sessions SET expires_at = expires_at - 10", ()).await?)).await.unwrap(); // older ones expire first
         toks.push(autodex_server::auth::session_for_test(&a, id).await);
     }
-    let n: i64 = tx(&a, |c| Ok(c.query_row("SELECT COUNT(*) FROM sessions", [], |r| r.get(0))?)).await.unwrap();
+    let n: i64 = tx(&a, async |c| Ok(c.query_row("SELECT COUNT(*) FROM sessions", (), |r| r.get(0)).await?)).await.unwrap();
     assert_eq!(n, autodex_server::auth::MAX_SESSIONS);
     assert_eq!(get(&a, "/v1/me", &first).await.0, StatusCode::UNAUTHORIZED, "the oldest session ended");
     assert_eq!(get(&a, "/v1/me", toks.last().unwrap()).await.0, StatusCode::OK);
@@ -543,7 +547,7 @@ async fn sessions_are_capped_and_can_all_be_ended() {
 /// they cannot interleave: duplicate detection, the daily cap, the per-vehicle repeat limit and one-off achievements hold.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn concurrent_claims_cannot_bypass_limits() {
-    let a = setup();
+    let a = setup().await;
     let t = user(&a, "alice").await;
     // Same photo in 8 sightings: exactly one claim may succeed.
     let mut sids = vec![];
@@ -553,16 +557,16 @@ async fn concurrent_claims_cannot_bypass_limits() {
     assert_eq!(codes.iter().filter(|c| **c == StatusCode::OK).count(), 1, "{codes:?}");
     // Distinct photos, 995 catch XP already today: total catch XP stays at the cap, and first_catch is paid once.
     let b = user(&a, "bob").await;
-    tx(&a, |c| Ok(c.execute("INSERT INTO xp_events (user_id, amount, reason, created_at) SELECT id, 995, 'catch', strftime('%s') FROM users WHERE username = 'bob'", [])?)).await.unwrap();
+    tx(&a, async |c| Ok(c.execute("INSERT INTO xp_events (user_id, amount, reason, created_at) SELECT id, 995, 'catch', strftime('%s') FROM users WHERE username = 'bob'", ()).await?)).await.unwrap();
     let mut sids = vec![];
     for seed in 100..110 { sids.push(identify(&a, &b, &[photo(true, seed)]).await.1["sighting_id"].clone()); }
     let runs = sids.iter().map(|s| { let (a, t, s) = (a.clone(), b.clone(), s.clone()); tokio::spawn(async move { claim(&a, &t, &s, "toyota-land-cruiser-j70").await.0 }) });
     let codes = futures_join(runs).await;
     let ok = codes.iter().filter(|c| **c == StatusCode::OK).count();
-    let (catch, first, paid): (i64, i64, i64) = tx(&a, |c| Ok(c.query_row("SELECT
+    let (catch, first, paid): (i64, i64, i64) = tx(&a, async |c| Ok(c.query_row("SELECT
         (SELECT SUM(amount) FROM xp_events x JOIN users u ON u.id = x.user_id WHERE u.username = 'bob' AND reason = 'catch'),
         (SELECT COUNT(*) FROM user_achievements k JOIN users u ON u.id = k.user_id WHERE u.username = 'bob' AND key = 'first_catch'),
-        (SELECT COUNT(*) FROM xp_events x JOIN users u ON u.id = x.user_id WHERE u.username = 'bob' AND reason = 'catch')", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?)).await.unwrap();
+        (SELECT COUNT(*) FROM xp_events x JOIN users u ON u.id = x.user_id WHERE u.username = 'bob' AND reason = 'catch')", (), |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).await?)).await.unwrap();
     assert!(ok >= 8, "distinct photos mostly succeed: {codes:?}");
     assert_eq!((catch, first), (1000, 1), "cap and one-off achievement held");
     assert!(paid <= 1 + 3, "the 995 seed plus at most 3 paid catches of one car: {paid}");
@@ -576,11 +580,11 @@ async fn futures_join<T>(h: impl Iterator<Item = tokio::task::JoinHandle<T>>) ->
 
 #[tokio::test]
 async fn invitation_codes_gate_registration() {
-    let mut db = open_db(Path::new(":memory:")).unwrap();
-    catalog::load(&mut db, Path::new("../taxonomy")).unwrap();
+    let db = open_db(Target::Local(":memory:")).await.unwrap();
+    catalog::load(&db, Path::new("../taxonomy")).await.unwrap();
     let code = autodex_server::auth::new_invite().unwrap();
     assert!(code.len() == 14 && code.chars().filter(|c| *c == '-').count() == 2, "{code}");
-    db.execute("INSERT INTO invites (code_hash, uses_left, created_at) VALUES (?1, 2, 0)", [autodex_server::auth::invite_hash(&code)]).unwrap();
+    db.conn().await.unwrap().execute("INSERT INTO invites (code_hash, uses_left, created_at) VALUES (?1, 2, 0)", [autodex_server::auth::invite_hash(&code)]).await.unwrap();
     let a = app(db, None, None, Config { trust_proxy: true, require_invite: true, ..Default::default() });
     let reg = |n: &str, inv: Option<&str>| { let (a, body) = (a.clone(), json!({"username": n, "password": "correct horse", "invite": inv})); async move { js(&a, "POST", "/v1/auth/register", "", body).await.0 } };
     assert_eq!(get(&a, "/v1/about", "").await.1["registration"], "invite");
@@ -591,8 +595,52 @@ async fn invitation_codes_gate_registration() {
     assert_eq!(reg("ALICE", Some(&code)).await, StatusCode::CONFLICT);
     assert_eq!(reg("bob", Some(&code)).await, StatusCode::CREATED);
     assert_eq!(reg("carol", Some(&code)).await, StatusCode::BAD_REQUEST, "both uses gone");
-    let left: i64 = tx(&a, |c| Ok(c.query_row("SELECT uses_left FROM invites", [], |r| r.get(0))?)).await.unwrap();
+    let left: i64 = tx(&a, async |c| Ok(c.query_row("SELECT uses_left FROM invites", (), |r| r.get(0)).await?)).await.unwrap();
     assert_eq!(left, 0);
     // An open server ignores the field.
-    assert_eq!(get(&setup(), "/v1/about", "").await.1["registration"], "open");
+    assert_eq!(get(&setup().await, "/v1/about", "").await.1["registration"], "open");
+}
+
+/// Serverless mode: the account limits live in the database, so they hold across instances (two apps sharing one
+/// database here), the client address comes from the platform header, and no address or username is stored in clear.
+#[tokio::test]
+async fn shared_limits_hold_across_instances() {
+    let dir = std::env::temp_dir().join(format!("autodex-shared-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("s.db");
+    let _ = std::fs::remove_file(&path);
+    let path = path.to_str().unwrap();
+    let cfg = || Config { limit_secret: Some(b"test secret".to_vec()), ip_header: Some("x-real-ip".into()), ..Default::default() };
+    let db = open_db(Target::Local(path)).await.unwrap();
+    catalog::load(&db, Path::new("../taxonomy")).await.unwrap();
+    let a1 = app(db, None, None, cfg());
+    let a2 = app(open_db(Target::Local(path)).await.unwrap(), None, None, cfg());
+    let login = |a: &App, ip: &'static str| {
+        let r = Request::builder().method("POST").uri("/v1/auth/login").header("content-type", "application/json")
+            .header("x-real-ip", ip).header("x-forwarded-for", "9.9.9.9") // ignored: only the platform header counts
+            .body(Body::from(json!({"username": "victim_name", "password": "wrong password"}).to_string())).unwrap();
+        let a = a.clone();
+        async move { router(a).oneshot(r).await.unwrap().status() }
+    };
+    // 6 tries per address and account, wherever they land.
+    for i in 0..6 { assert_eq!(login(if i % 2 == 0 { &a1 } else { &a2 }, "203.0.113.7").await, StatusCode::UNAUTHORIZED, "try {i}"); }
+    assert_eq!(login(&a1, "203.0.113.7").await, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(login(&a2, "203.0.113.7").await, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(login(&a2, "198.51.100.1").await, StatusCode::UNAUTHORIZED, "another address has its own bucket");
+    let dump: Vec<Vec<u8>> = tx(&a1, async |c| c.list("SELECT key FROM rate_limits", (), |r| r.get(0)).await).await.unwrap();
+    assert!(!dump.is_empty());
+    for k in &dump { assert!(!k.windows(11).any(|w| w == b"203.0.113.7") && !k.windows(11).any(|w| w == b"victim_name")); }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// The bucket statement refills over time and never goes above the burst.
+#[tokio::test]
+async fn shared_bucket_refills() {
+    let db = open_db(Target::Local(":memory:")).await.unwrap();
+    let c = db.conn().await.unwrap();
+    let take = |t: f64| { let c = &c; async move { c.execute(autodex_server::limit::SHARED_BUCKET, params![vec![1u8], 2.0, t, 10.0]).await.unwrap() == 1 } };
+    assert!(take(0.0).await && take(0.0).await && !take(0.0).await, "burst of 2");
+    assert!(!take(4.9).await, "one token takes 5 s");
+    assert!(take(5.1).await && !take(5.1).await);
+    assert!(take(1000.0).await && take(1000.0).await && !take(1000.0).await, "a long wait refills to the burst, not beyond");
 }

@@ -1,0 +1,23 @@
+# The Vercel function (docs/DEPLOYMENT.md, "Vercel + Turso"). deploy.sh copies this directory, server/ and core/ into a
+# staging directory and deploys that, so paths here are relative to the staging root, not to this folder.
+[package]
+name = "autodex-vercel"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "autodex"
+path = "api/autodex.rs"
+
+[dependencies]
+autodex-server = { path = "server" }
+axum = "0.8"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+tower = "0.5"
+vercel_runtime = { version = "=2.4.1", features = ["axum"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

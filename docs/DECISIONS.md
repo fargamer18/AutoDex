@@ -7,7 +7,7 @@
 3. **MobileNetV3 Small at 224 px as baseline.** 8.4 MB float32 and 2.3 MB INT8 with a 500-class head. A larger teacher is worth
    trying only once the baseline shows the data is good enough.
 4. **The server does not store photos.** This removes the largest privacy, storage and moderation cost. Users keep their own.
-5. **rusqlite with one connection instead of SQLx and a pool.** Less code and memory. Revisit if load tests show lock waits.
+5. **rusqlite with one connection instead of SQLx and a pool.** Less code and memory. Revisit if load tests show lock waits. (Library replaced by libSQL in 27; one local connection kept.)
 6. **Rate limiting in 30 lines in process.** There is one process, so a shared store adds nothing.
 7. **Unknown rejection by thresholded, temperature-scaled softmax.** Needs no extra model. Judge it by AUROC in reports/benchmarks.md.
 8. **Detector used only for cleaning data.** The server classifies the whole photo, so training mixes full frames and crops.
@@ -47,6 +47,15 @@
 26. **Two repositories for the owner** (2026-12-13/14): development history stays private (it carries a personal address);
     GitHub gets a sanitized snapshot plus normal commits. `ops/publish.sh` moves files both ways and refuses whenever a file
     changed on both sides since the last sync, so contributors' commits are never overwritten and nothing is force-pushed.
+
+27. **libSQL for both targets** (2026-12-14): the server talks to SQLite through the `libsql` crate, a local file for the
+    standalone server and Turso over HTTPS for Vercel, so there is one database layer, not two. Consequences: requests run as
+    async transactions; hash distances are computed in Rust; the schema version lives in a `meta` table; SQL files are sent
+    one statement at a time; the catalogue loads as JSON parameters. Replaces decision 5's rusqlite (one shared connection
+    locally is kept).
+28. **Vercel test backend deployed from an allowlist** (2026-12-14): `deploy/vercel/deploy.sh` stages only the function,
+    `server/` and `core/` and refuses anything that is not source, so weights, data and keys cannot reach the platform. The
+    function refuses to start without invitations, shared rate limits, the platform address header and the expected schema.
 
 ## Alternatives considered and rejected
 

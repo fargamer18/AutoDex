@@ -1,7 +1,7 @@
 use crate::{App, error::{Error, Result}, now, tx};
 use argon2::{Argon2, password_hash::{PasswordHasher, PasswordVerifier, phc::PasswordHash}};
 use axum::{extract::{ConnectInfo, FromRequestParts}, http::request::Parts};
-use rusqlite::{OptionalExtension, params};
+use crate::db::{Q, params};
 use sha2::{Digest, Sha256};
 use std::{net::{IpAddr, SocketAddr}, sync::OnceLock};
 
@@ -18,9 +18,9 @@ impl FromRequestParts<App> for User {
     type Rejection = Error;
     async fn from_request_parts(p: &mut Parts, app: &App) -> Result<Self> {
         let h = token_hash(bearer(p).ok_or(Error::Unauthorized)?);
-        let u = tx(app, move |c| Ok(c.query_row(
+        let u = tx(app, async move |c| Ok(c.query_opt(
             "SELECT u.id, u.is_moderator FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?1 AND s.expires_at > ?2",
-            params![h, now()], |r| Ok(User { id: r.get(0)?, moderator: r.get(1)? })).optional()?)).await?.ok_or(Error::Unauthorized)?;
+            params![h, now()], |r| Ok(User { id: r.get(0)?, moderator: r.get(1)? })).await?)).await?.ok_or(Error::Unauthorized)?;
         if !app.limits.allow(format!("u{}", u.id), 120.0, 60.0) { return Err(Error::TooMany); }
         Ok(u)
     }
@@ -43,7 +43,9 @@ impl FromRequestParts<App> for ClientIp {
     async fn from_request_parts(p: &mut Parts, app: &App) -> Result<Self> {
         // Behind our own proxy the last X-Forwarded-For entry is the one the proxy appended; earlier ones are client-controlled.
         let fwd = app.cfg.trust_proxy.then(|| p.headers.get_all("x-forwarded-for").iter().next_back()?.to_str().ok()?.rsplit(',').next()?.trim().parse::<IpAddr>().ok()).flatten();
-        let ip = fwd.or_else(|| p.extensions.get::<ConnectInfo<SocketAddr>>().map(|c| c.0.ip()));
+        // A platform header (Vercel's x-real-ip) is set by the platform's edge, which overwrites any value the client sent.
+        let platform = app.cfg.ip_header.as_ref().map(|h| p.headers.get(h.as_str()).and_then(|v| v.to_str().ok()?.trim().parse::<IpAddr>().ok()));
+        let ip = match platform { Some(ip) => ip, None => fwd.or_else(|| p.extensions.get::<ConnectInfo<SocketAddr>>().map(|c| c.0.ip())) };
         Ok(ClientIp(match ip {
             // One IPv6 customer controls at least a /64.
             Some(IpAddr::V6(a)) if a.to_ipv4_mapped().is_none() => format!("{:x?}", &a.segments()[..4]),
@@ -86,12 +88,12 @@ pub async fn register(app: &App, username: String, password: String, invite: Opt
     check_password(&password)?;
     let invite = if app.cfg.require_invite { Some(invite_hash(&invite.ok_or(Error::Bad("an invitation code is needed"))?)) } else { None };
     let hash = argon(app, move |a| a.hash_password(password.as_bytes()).map(|h| h.to_string())).await?.map_err(|e| Error::Internal(e.to_string()))?;
-    let id = tx(app, move |c| {
+    let id = tx(app, async move |c| {
         // Same transaction as the insert: a taken username rolls the use back, and two sign-ups cannot share a last use.
         if let Some(h) = &invite {
-            if c.execute("UPDATE invites SET uses_left = uses_left - 1 WHERE code_hash = ?1 AND uses_left > 0", [h])? == 0 { return Err(Error::Bad("invitation code is not valid or used up")); }
+            if c.execute("UPDATE invites SET uses_left = uses_left - 1 WHERE code_hash = ?1 AND uses_left > 0", [h.as_slice()]).await? == 0 { return Err(Error::Bad("invitation code is not valid or used up")); }
         }
-        let n = c.execute("INSERT INTO users (username, password_hash, created_at) VALUES (?1, ?2, ?3) ON CONFLICT DO NOTHING", params![username, hash, now()])?;
+        let n = c.execute("INSERT INTO users (username, password_hash, created_at) VALUES (?1, ?2, ?3) ON CONFLICT DO NOTHING", params![username, hash, now()]).await?;
         if n == 0 { Err(Error::Conflict("username taken")) } else { Ok(c.last_insert_rowid()) }
     }).await?;
     new_session(app, id).await
@@ -99,7 +101,7 @@ pub async fn register(app: &App, username: String, password: String, invite: Opt
 
 pub async fn login(app: &App, username: String, password: String) -> Result<String> {
     check_password(&password).map_err(|_| Error::Unauthorized)?;
-    let row: Option<(i64, String)> = tx(app, move |c| Ok(c.query_row("SELECT id, password_hash FROM users WHERE username = ?1", [username], |r| Ok((r.get(0)?, r.get(1)?))).optional()?)).await?;
+    let row: Option<(i64, String)> = tx(app, async move |c| Ok(c.query_opt("SELECT id, password_hash FROM users WHERE username = ?1", [username], |r| Ok((r.get(0)?, r.get(1)?))).await?)).await?;
     let id = argon(app, move |a| {
         // Unknown users still cost one hash, so timing does not reveal which usernames exist.
         static DUMMY: OnceLock<String> = OnceLock::new();
@@ -116,7 +118,7 @@ pub async fn login(app: &App, username: String, password: String) -> Result<Stri
 /// Is `password` this user's current one? Used where a stolen session token alone must not be enough.
 pub async fn confirm(app: &App, user: i64, password: String) -> Result<()> {
     check_password(&password).map_err(|_| Error::Bad("wrong password"))?;
-    let hash: String = tx(app, move |c| Ok(c.query_row("SELECT password_hash FROM users WHERE id = ?1", [user], |r| r.get(0))?)).await?;
+    let hash: String = tx(app, async move |c| Ok(c.query_row("SELECT password_hash FROM users WHERE id = ?1", [user], |r| r.get(0)).await?)).await?;
     let ok = argon(app, move |a| PasswordHash::new(&hash).is_ok_and(|h| a.verify_password(password.as_bytes(), &h).is_ok())).await?;
     // 400, not 401: a client treats 401 as "session gone" and logs the user out.
     if ok { Ok(()) } else { Err(Error::Bad("wrong password")) }
@@ -127,9 +129,9 @@ pub async fn change_password(app: &App, user: i64, old: String, new: String) -> 
     check_password(&new)?;
     confirm(app, user, old).await?;
     let hash = argon(app, move |a| a.hash_password(new.as_bytes()).map(|h| h.to_string())).await?.map_err(|e| Error::Internal(e.to_string()))?;
-    tx(app, move |c| {
-        c.execute("UPDATE users SET password_hash = ?2 WHERE id = ?1", params![user, hash])?;
-        c.execute("DELETE FROM sessions WHERE user_id = ?1", [user])?;
+    tx(app, async move |c| {
+        c.execute("UPDATE users SET password_hash = ?2 WHERE id = ?1", params![user, hash]).await?;
+        c.execute("DELETE FROM sessions WHERE user_id = ?1", [user]).await?;
         Ok(())
     }).await?;
     new_session(app, user).await
@@ -144,12 +146,12 @@ async fn new_session(app: &App, user: i64) -> Result<String> {
     getrandom::fill(&mut b).map_err(|e| Error::Internal(e.to_string()))?;
     let token: String = b.iter().map(|x| format!("{x:02x}")).collect();
     let h = token_hash(&token);
-    tx(app, move |c| {
-        c.execute("DELETE FROM sessions WHERE expires_at <= ?1", [now()])?;
-        c.execute("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?1, ?2, ?3)", params![h, user, now() + SESSION_SECS])?;
+    tx(app, async move |c| {
+        c.execute("DELETE FROM sessions WHERE expires_at <= ?1", [now()]).await?;
+        c.execute("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?1, ?2, ?3)", params![h.clone(), user, now() + SESSION_SECS]).await?;
         // The new session is always kept; of the others, the newest MAX_SESSIONS - 1.
         c.execute("DELETE FROM sessions WHERE user_id = ?1 AND token_hash <> ?2 AND token_hash NOT IN
-            (SELECT token_hash FROM sessions WHERE user_id = ?1 AND token_hash <> ?2 ORDER BY expires_at DESC, token_hash LIMIT ?3)", params![user, h, MAX_SESSIONS - 1])?;
+            (SELECT token_hash FROM sessions WHERE user_id = ?1 AND token_hash <> ?2 ORDER BY expires_at DESC, token_hash LIMIT ?3)", params![user, h, MAX_SESSIONS - 1]).await?;
         Ok(())
     }).await?;
     Ok(token)

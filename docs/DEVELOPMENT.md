@@ -23,6 +23,7 @@ Run it for development:
     dev/run-server.sh            # 127.0.0.1:8420, fake model, database dev/.data/dev.db
     dev/run-server.sh --fresh    # empty database first
     python3 dev/seed.py          # demo users alice, bob, carol ("development only 1"), friendships and catches
+    # dev/verify_deployment.py URL: end-to-end checks of a deployed test backend (needs two invitation codes from the owner)
 
 ### The fake model (`AUTODEX_FAKE_MODEL=1`)
 

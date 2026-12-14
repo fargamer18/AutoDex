@@ -22,7 +22,16 @@ the same pull request. Each open item has a GitHub issue on the project board.
 
 ## Product
 
-- No public server: nothing for testers to connect to. Hosting is an owner decision.
+- Test backend only: <https://autodex-beta.vercel.app> runs the development model (meaningless answers) until the model
+  hosting rights are settled, and no tester is invited. See docs/DEPLOYMENT.md section 3.
+- Vercel: the Rust runtime is in beta and `vercel logs` shows no records for the function; Hobby is non-commercial only.
+- Vercel: every database statement is a network round trip (about 4 ms), so claims take about 200 ms in the function
+  against about 2 ms on the standalone server.
+- The general flood limit (120 requests a minute per user) is per instance on Vercel; the account and resource limits are
+  shared through the database.
+- Standalone server: database calls now run on the async workers through libsql instead of the blocking pool. The
+  10,000-vehicle test is unchanged (reports/scalability.md figures, rerun 2026-12-14), but the identify throughput benchmark
+  with the real model has not been rerun on this build.
 - No password recovery (no email collected): a lost password is a lost account.
 - No offline recognition in the app yet.
 - Rarity tiers are editorial, not measured.
