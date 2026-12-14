@@ -6,6 +6,7 @@
     "vehicle_id": null
   },
   "response": {
+    "development": false,
     "first_catch": true,
     "level": 3,
     "new_achievements": [],

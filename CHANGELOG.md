@@ -4,6 +4,15 @@ Version codes rise by one with every release (`android/version.properties`). Eac
 
 ## Unreleased (development only, no app change)
 
+- Development model is labelled and pays nothing: `/v1/about`, identify and claim answers carry `development`; under the
+  development model claims are checked as usual but award no XP or achievements. A database used with it is marked as test
+  data (`meta.test_data`), and the real model refuses such a database, so no development catch can become a genuine entry.
+  The app shows a warning on results and catches. (Contract: additive field.)
+- Vercel: `deploy/vercel/deploy.sh --model DIR` bundles a real model, only with `AUTODEX_WEIGHTS_CLEARED=1`.
+- `autodex-server add-invite 0 NOTE` prepares an inactive code; `set-invite-uses NOTE N` switches it on.
+- `ops/usage_monitor.py` + daily timer (`ops/usage-monitor.sh install`): free-tier usage log and desktop alert at 50%.
+- ml/train.py: resuming restores RNG state correctly from a CUDA-loaded checkpoint.
+
 - Server: database layer moved from rusqlite to libSQL (local file or Turso). No change to any route or response (contract
   test). New: `migrate` and `load-catalog` commands, shared database rate limits (`AUTODEX_LIMIT_SECRET`), platform
   address header (`AUTODEX_IP_HEADER`), schema migration 2 (`rate_limits`).

@@ -5,6 +5,7 @@
     "multipart": "photo (1 to 4 JPEG/PNG/WebP files), optional region"
   },
   "response": {
+    "development": false,
     "known": true,
     "plates": [
       [
@@ -27,7 +28,7 @@
         "year_to": 2011
       },
       {
-        "confidence": 0.1109294816851616,
+        "confidence": 0.11092948168516159,
         "generation": "XV50",
         "make": "Toyota",
         "model": "Camry",

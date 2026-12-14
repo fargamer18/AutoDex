@@ -5,6 +5,7 @@
     "multipart": "photo (1 to 4 JPEG/PNG/WebP files), optional region"
   },
   "response": {
+    "development": false,
     "known": true,
     "plates": [
       [
@@ -27,7 +28,7 @@
         "year_to": 1994
       },
       {
-        "confidence": 0.11092952638864516,
+        "confidence": 0.11092952638864517,
         "generation": "E46",
         "make": "BMW",
         "model": "3 Series",

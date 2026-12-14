@@ -115,6 +115,7 @@ version = "0.1.0"
 dependencies = [
  "autodex-server",
  "axum",
+ "sha2",
  "tokio",
  "tower 0.5.3",
  "vercel_runtime",

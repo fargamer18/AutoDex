@@ -18,19 +18,29 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().collect();
     if let [_, cmd, uses, rest @ ..] = &args[..] && cmd == "add-invite" {
         // Prints the code once; only its hash is kept. Hand it to one tester (or a few, with USES > 1).
+        // USES 0 makes a code that does not work yet: prepared for a tester, switched on later with set-invite-uses.
         let n: i64 = uses.parse().map_err(|_| "usage: autodex-server add-invite USES [NOTE]")?;
-        if !(1..=100).contains(&n) { return Err("USES must be 1 to 100".into()); }
+        if !(0..=100).contains(&n) { return Err("USES must be 0 to 100".into()); }
         let code = autodex_server::auth::new_invite()?;
         db.conn().await?.execute("INSERT INTO invites (code_hash, uses_left, note, created_at) VALUES (?1, ?2, ?3, ?4)",
             params![autodex_server::auth::invite_hash(&code), n, rest.join(" "), autodex_server::now()]).await?;
         println!("{code}");
         return Ok(());
     }
-    const USAGE: &str = "usage: autodex-server [migrate | load-catalog | make-moderator USERNAME | backup FILE | add-invite USES [NOTE]]";
+    if let [_, cmd, note, uses] = &args[..] && cmd == "set-invite-uses" {
+        // Switches prepared codes on (or off) by their note; codes themselves are never stored, so this is how to find them.
+        let n: i64 = uses.parse().map_err(|_| "usage: autodex-server set-invite-uses NOTE USES")?;
+        if !(0..=100).contains(&n) { return Err("USES must be 0 to 100".into()); }
+        let k = db.conn().await?.execute("UPDATE invites SET uses_left = ?2 WHERE note = ?1", params![note.as_str(), n]).await?;
+        println!("{k} code(s) now have {n} use(s)");
+        return Ok(());
+    }
+    const USAGE: &str = "usage: autodex-server [migrate | load-catalog | mark-test-data | make-moderator USERNAME | backup FILE | add-invite USES [NOTE] | set-invite-uses NOTE USES]";
     let catalogue = PathBuf::from(env("AUTODEX_CATALOG", "taxonomy"));
     if let [_, cmd] = &args[..] {
         // Opening the database already brought its schema up to date.
         if cmd == "migrate" { println!("schema version {}", autodex_server::schema_version(&*db.conn().await?).await?); return Ok(()); }
+        if cmd == "mark-test-data" { autodex_server::mark_test_data(&*db.conn().await?).await?; println!("marked as test data: the real model will refuse this database"); return Ok(()); }
         if cmd == "load-catalog" { println!("{} vehicles", catalog::load(&db, &catalogue).await?); return Ok(()); }
         return Err(USAGE.into());
     }
@@ -47,7 +57,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let n = catalog::load(&db, &catalogue).await?;
     let (mut classifier, mut plates) = (None, None);
+    let test_data = autodex_server::is_test_data(&*db.conn().await?).await?;
+    let fake = var("AUTODEX_MODEL_DIR").is_err() && env("AUTODEX_FAKE_MODEL", "0") == "1";
     if let Ok(d) = var("AUTODEX_MODEL_DIR") {
+        if test_data { return Err("this database is marked as test data (development-model catches): use a fresh database for the real model".into()); }
         let (d, threads) = (PathBuf::from(d), env("AUTODEX_THREADS", "2").parse()?);
         classifier = Some(Box::new(Rten::load(&d, threads)?) as Box<dyn Classifier>);
         plates = RtenPlates::load(&d, threads)?.map(|p| Box::new(p) as Box<dyn PlateFinder>);
@@ -59,13 +72,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         let mut ids: Vec<String> = db.conn().await?.list("SELECT id FROM vehicles ORDER BY id", (), |r| r.get(0)).await.map_err(|e| format!("{e:?}"))?;
         ids.dedup();
+        // Anything caught with the development model is test data: mark the database so the real model never serves it.
+        if !test_data { autodex_server::mark_test_data(&*db.conn().await?).await?; }
         classifier = Some(Box::new(autodex_server::devmodel::DevModel::new(ids)) as Box<dyn Classifier>);
         eprintln!("FAKE MODEL: answers come from photo colour and mean nothing (development only)");
     } else { eprintln!("AUTODEX_MODEL_DIR not set: /v1/identify is disabled"); }
     let model_version = var("AUTODEX_MODEL_DIR").ok().and_then(|d| std::fs::read(PathBuf::from(d).join("model.onnx")).ok())
         .map(|b| <sha2::Sha256 as sha2::Digest>::digest(&b).iter().take(6).map(|x| format!("{x:02x}")).collect())
         .or_else(|| classifier.is_some().then(|| "fake-dev".to_string()));
-    let cfg = Config::from_env(model_version)?;
+    let cfg = Config { development: fake, ..Config::from_env(model_version)? };
     if !cfg.require_invite && !env("AUTODEX_ADDR", "127.0.0.1:8420").starts_with("127.") { eprintln!("warning: open registration on a non-loopback address; set AUTODEX_REQUIRE_INVITE=1"); }
     let l = tokio::net::TcpListener::bind(env("AUTODEX_ADDR", "127.0.0.1:8420")).await?;
     eprintln!("listening on {} with {n} vehicles", l.local_addr()?);

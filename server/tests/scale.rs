@@ -73,7 +73,7 @@ async fn ten_thousand_vehicles() {
         c.execute("INSERT INTO sightings (id, user_id, region, created_at, predictions, known) VALUES (99999, 1, 'gcc', strftime('%s'), '[]', 1)", ()).await?;
         c.execute("INSERT INTO photo_hashes VALUES (99999, 1234567, strftime('%s'))", ()).await?;
         let t = Instant::now();
-        for _ in 0..20 { let _ = game::claim(c, 1, 99999, "make7-model0-g7", None, None).await; c.execute("UPDATE sightings SET claimed_at = NULL WHERE id = 99999", ()).await?; c.execute("DELETE FROM photo_bands WHERE sighting_id = 99999", ()).await?; }
+        for _ in 0..20 { let _ = game::claim(c, 1, 99999, "make7-model0-g7", None, None, false).await; c.execute("UPDATE sightings SET claimed_at = NULL WHERE id = 99999", ()).await?; c.execute("DELETE FROM photo_bands WHERE sighting_id = 99999", ()).await?; }
         let band = ms(t) / 20.0;
         // The check this replaces: every pair of hashes (distances now computed in Rust, as SQL functions are gone).
         let t = Instant::now();

@@ -68,7 +68,9 @@ async fn logout_all(State(app): State<App>, u: User) -> Result<StatusCode> {
 
 async fn about(State(app): State<App>) -> Json<Value> {
     Json(json!({ "recognition": app.classifier.is_some(), "plate_hiding": app.plates.is_some(), "model_note": app.classifier.as_ref().and_then(|c| c.meta().note.clone()), "classes": app.classifier.as_ref().map_or(0, |c| c.meta().classes.iter().filter(|c| *c != vision::OTHER).count()), "donation_url": app.cfg.donation_url, "regions": REGIONS,
-        "registration": if app.cfg.require_invite { "invite" } else { "open" }, "model_version": app.cfg.model_version }))
+        "registration": if app.cfg.require_invite { "invite" } else { "open" }, "model_version": app.cfg.model_version,
+        // True when the development model answers: identifications mean nothing and claims pay no XP.
+        "development": app.cfg.development }))
 }
 
 async fn me(State(app): State<App>, u: User) -> Result<Json<Value>> {
@@ -236,6 +238,7 @@ async fn identify(State(app): State<App>, u: User, mut form: Multipart) -> Resul
         let (p, k) = vision::combine(cl.meta(), &logits);
         Ok((p, k, hashes, plates))
     }).await.map_err(|e| Error::Internal(e.to_string()))??;
+    let dev = app.cfg.development;
     tx(&app, async move |c| {
         let t = now();
         // Abandoned identifications expire, everyone's, unless a correction is still waiting on them. Bounded per call.
@@ -252,7 +255,7 @@ async fn identify(State(app): State<App>, u: User, mut form: Multipart) -> Resul
                 .ok_or_else(|| Error::Internal(format!("class {} missing from catalogue", p.vehicle_id)))?;
             out.push(v);
         }
-        Ok(Json(json!({ "sighting_id": id, "known": known, "predictions": out, "plates": plates })))
+        Ok(Json(json!({ "sighting_id": id, "known": known, "predictions": out, "plates": plates, "development": dev })))
     }).await
 }
 
@@ -260,13 +263,14 @@ async fn identify(State(app): State<App>, u: User, mut form: Multipart) -> Resul
 struct ClaimReq { vehicle_id: String, variant_id: Option<String> }
 
 async fn claim(State(app): State<App>, u: User, Path(id): Path<i64>, Json(q): Json<ClaimReq>) -> Result<Json<Value>> {
+    let dev = app.cfg.development;
     tx(&app, async move |c| {
         let (preds, known, at): (String, bool, i64) = c.query_row("SELECT predictions, known, created_at FROM sightings WHERE id = ?1 AND user_id = ?2", params![id, u.id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).await?;
         if now() - at > game::CLAIM_WINDOW { return Err(Error::Conflict("identification expired")); }
         if !known { return Err(Error::Conflict("vehicle was not recognised; submit a correction instead")); }
         let preds: Vec<vision::Prediction> = serde_json::from_str(&preds).map_err(|e| Error::Internal(e.to_string()))?;
         if !preds.iter().any(|p| p.vehicle_id == q.vehicle_id) { return Err(Error::Bad("vehicle is not among the predictions; submit a correction instead")); }
-        Ok(Json(json!(game::claim(c, u.id, id, &q.vehicle_id, q.variant_id.as_deref(), Some(&preds[0].vehicle_id)).await?)))
+        Ok(Json(json!(game::claim(c, u.id, id, &q.vehicle_id, q.variant_id.as_deref(), Some(&preds[0].vehicle_id), dev).await?)))
     }).await
 }
 
@@ -303,6 +307,7 @@ struct Review { approve: bool, vehicle_id: Option<String> }
 /// Approval claims the sighting for its owner. It never feeds training data; see docs/SECURITY.md.
 async fn mod_review(State(app): State<App>, u: User, Path(id): Path<i64>, Json(q): Json<Review>) -> Result<Json<Value>> {
     if !u.moderator { return Err(Error::Forbidden); }
+    let dev = app.cfg.development;
     tx(&app, async move |c| {
         let (sid, owner, suggested, claimed): (i64, i64, Option<String>, bool) = c.query_row("SELECT s.id, s.user_id, k.vehicle_id, s.claimed_at IS NOT NULL FROM corrections k JOIN sightings s ON s.id = k.sighting_id WHERE k.id = ?1 AND k.status = 'pending'", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).await?;
         if owner == u.id { return Err(Error::Forbidden); }
@@ -313,10 +318,10 @@ async fn mod_review(State(app): State<App>, u: User, Path(id): Path<i64>, Json(q
             if claimed {
                 // A corrected garage entry earns no catch XP, but can complete a set.
                 c.execute("UPDATE sightings SET vehicle_id = ?2, variant_id = NULL WHERE id = ?1", params![sid, v.as_str()]).await?;
-                let (xp, new) = game::award(c, owner, &v).await?;
+                let (xp, new) = if dev { (0, vec![]) } else { game::award(c, owner, &v).await? };
                 out = json!({ "xp_awarded": xp, "new_achievements": new });
             }
-            else { out = json!(game::claim(c, owner, sid, &v, None, None).await?); }
+            else { out = json!(game::claim(c, owner, sid, &v, None, None, dev).await?); }
             c.execute("UPDATE corrections SET vehicle_id = ?2 WHERE id = ?1", params![id, v.as_str()]).await?;
         }
         c.execute("UPDATE corrections SET status = ?2, reviewed_by = ?3 WHERE id = ?1", params![id, if q.approve { "approved" } else { "rejected" }, u.id]).await?;

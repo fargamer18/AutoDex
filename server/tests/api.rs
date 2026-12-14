@@ -644,3 +644,43 @@ async fn shared_bucket_refills() {
     assert!(take(5.1).await && !take(5.1).await);
     assert!(take(1000.0).await && take(1000.0).await && !take(1000.0).await, "a long wait refills to the burst, not beyond");
 }
+
+/// With the development model a claim goes through every check but pays nothing: no XP, no achievements, and every
+/// answer says it came from the development model.
+#[tokio::test]
+async fn development_claims_pay_nothing() {
+    let db = open_db(Target::Local(":memory:")).await.unwrap();
+    catalog::load(&db, Path::new("../taxonomy")).await.unwrap();
+    let classes = ["toyota-land-cruiser-j70", "toyota-land-cruiser-j80", "nissan-patrol-y60", "ferrari-458"].map(String::from).to_vec();
+    let a = app(db, Some(Box::new(Fake(Meta { classes, temperature: 1.0, threshold: 0.6, size: 224, note: None }))), None,
+        Config { trust_proxy: true, development: true, ..Default::default() });
+    assert_eq!(get(&a, "/v1/about", "").await.1["development"], true);
+    let t = user(&a, "alice").await;
+    let (s, v) = identify(&a, &t, &[photo(true, 1)]).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    assert_eq!(v["development"], true);
+    let (s, c) = js(&a, "POST", &format!("/v1/sightings/{}/claim", v["sighting_id"]), &t, json!({"vehicle_id": "toyota-land-cruiser-j70"})).await;
+    assert_eq!(s, StatusCode::OK, "{c}");
+    assert_eq!((c["xp_awarded"].as_i64(), c["development"].as_bool(), c["new_achievements"].as_array().map(Vec::len)), (Some(0), Some(true), Some(0)));
+    let (_, me) = get(&a, "/v1/me", &t).await;
+    assert_eq!(me["xp"], 0);
+    assert_eq!(get(&a, "/v1/achievements", &t).await.1, json!([]));
+    // The checks still hold: a second claim is refused, and so is the same photo again.
+    assert_eq!(js(&a, "POST", &format!("/v1/sightings/{}/claim", v["sighting_id"]), &t, json!({"vehicle_id": "toyota-land-cruiser-j70"})).await.0, StatusCode::CONFLICT);
+    let (_, v2) = identify(&a, &t, &[photo(true, 1)]).await;
+    assert_eq!(js(&a, "POST", &format!("/v1/sightings/{}/claim", v2["sighting_id"]), &t, json!({"vehicle_id": "toyota-land-cruiser-j70"})).await.0, StatusCode::CONFLICT);
+    // The normal test app (development off) still pays.
+    let b = setup().await;
+    assert_eq!(get(&b, "/v1/about", "").await.1["development"], false);
+}
+
+/// A database marked as test data stays marked, and the mark is visible to the start-up checks.
+#[tokio::test]
+async fn test_data_mark() {
+    let db = open_db(Target::Local(":memory:")).await.unwrap();
+    let c = db.conn().await.unwrap();
+    assert!(!autodex_server::is_test_data(&c).await.unwrap());
+    autodex_server::mark_test_data(&c).await.unwrap();
+    autodex_server::mark_test_data(&c).await.unwrap();
+    assert!(autodex_server::is_test_data(&c).await.unwrap());
+}

@@ -18,5 +18,6 @@ one and update `docs/`. Every figure states its data and machine; PC, emulator a
 | [scalability.md](scalability.md) | 2026-12-13 | measured (synthetic) | catalogue and duplicate index at 10,000 vehicles |
 | [vercel-turso-feasibility.md](vercel-turso-feasibility.md) | 2026-12-14 | investigation | serverless hosting: findings, required changes, estimates |
 | [vercel-turso-deployment-2026-12-14.md](vercel-turso-deployment-2026-12-14.md) | 2026-12-14 | Vercel bom1 + Turso Mumbai, development model | test backend: end-to-end checks, latency, memory, cold start, compatibility findings |
+| [model-rights-2026-12-14.md](model-rights-2026-12-14.md) | 2026-12-14 | licence reading, not legal advice | hosting and redistribution rights of the classifiers, plate detector and datasets; owner decisions needed |
 
 Not measured yet: anything on a phone (ARM64), street-photo accuracy, ARM64 server latency, Vercel/Turso performance.

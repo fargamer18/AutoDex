@@ -29,7 +29,7 @@ Work independently against it:
 | 429 | rate limit | wait and retry later |
 | 503 | recognition not installed on this server | tell the user recognition is unavailable |
 
-## Rate limits (server side, per process today; shared state is planned for serverless, docs/DEPLOYMENT.md)
+## Rate limits (server side; in memory on the standalone server, in the database on Vercel, docs/DEPLOYMENT.md)
 
 | What | Limit |
 |---|---|
@@ -49,7 +49,7 @@ Example file names in brackets.
 | Method, path | Body | Answer |
 |---|---|---|
 | `GET /health` | | `ok` (text) |
-| `GET /v1/about` | | `recognition`, `plate_hiding`, `model_note`, `classes`, `model_version`, `donation_url`, `regions`, `registration` (`open`/`invite`) [about] |
+| `GET /v1/about` | | `recognition`, `plate_hiding`, `model_note`, `classes`, `model_version`, `donation_url`, `regions`, `registration` (`open`/`invite`), `development` (true: the development model answers; show it, and expect no XP) [about] |
 | `POST /v1/auth/register` | `username` (3-24 letters, digits, `_`), `password` (10-128 bytes), `invite` (when required) | 201 `{token}` [register]; 409 taken [register_taken] |
 | `POST /v1/auth/login` | `username`, `password` | 200 `{token}` [login]; 401 [login_wrong_password] |
 
@@ -66,8 +66,8 @@ Example file names in brackets.
 ### Recognition and catches
 | Method, path | Body | Answer |
 |---|---|---|
-| `POST /v1/identify` | multipart: 1-4 `photo` parts (JPEG/PNG/WebP, 8 MB and 16 MP each, 12 MB total), optional `region` | `sighting_id`, `known`, `predictions` (top 3 when known, empty when not: `vehicle_id`, `confidence`, `make`, `model`, `generation`, `year_from`, `year_to`), `plates` (per photo, boxes `[x0, y0, x1, y1]` as fractions to cover; `null` if no detector) [identify_known, identify_unknown] |
-| `POST /v1/sightings/{id}/claim` | `vehicle_id` (one of that sighting's predictions), `variant_id` (optional) | `xp_awarded`, `first_catch`, `tier`, `new_achievements`, `total_xp`, `level` [claim]; 409 already claimed [claim_again], duplicate photo, or expired (1 hour) |
+| `POST /v1/identify` | multipart: 1-4 `photo` parts (JPEG/PNG/WebP, 8 MB and 16 MP each, 12 MB total), optional `region` | `sighting_id`, `known`, `predictions` (top 3 when known, empty when not: `vehicle_id`, `confidence`, `make`, `model`, `generation`, `year_from`, `year_to`), `plates` (per photo, boxes `[x0, y0, x1, y1]` as fractions to cover; `null` if no detector), `development` [identify_known, identify_unknown] |
+| `POST /v1/sightings/{id}/claim` | `vehicle_id` (one of that sighting's predictions), `variant_id` (optional) | `xp_awarded`, `first_catch`, `tier`, `new_achievements`, `total_xp`, `level`, `development` (true: no XP and no achievements were paid) [claim]; 409 already claimed [claim_again], duplicate photo, or expired (1 hour) |
 | `POST /v1/sightings/{id}/correction` | `vehicle_id` and/or `note` (300 bytes) | 201 [correction] |
 | `DELETE /v1/sightings/{id}` | | 204, unclaimed sightings only [delete_sighting] |
 

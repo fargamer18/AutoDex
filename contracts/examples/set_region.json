@@ -6,7 +6,7 @@
   },
   "response": {
     "region": "gcc",
-    "region_change_after": 1797807838
+    "region_change_after": 1797813598
   },
   "route": "/v1/me/region",
   "status": 200

@@ -31,6 +31,9 @@ pub struct Config {
     /// Take the client address from this header, which the platform sets and overwrites (Vercel: x-real-ip). Without
     /// it, the connection's address or, with trust_proxy, the last X-Forwarded-For entry.
     pub ip_header: Option<String>,
+    /// The development model is answering (AUTODEX_FAKE_MODEL or a test deployment). Claims pay no XP, responses say so,
+    /// and the database must be marked as test data (`mark_test_data`).
+    pub development: bool,
 }
 
 impl Config {
@@ -43,7 +46,7 @@ impl Config {
             Err(_) => None,
         };
         Ok(Config { trust_proxy: on("AUTODEX_TRUST_PROXY"), donation_url: std::env::var("AUTODEX_DONATION_URL").ok(),
-            require_invite: on("AUTODEX_REQUIRE_INVITE"), model_version, limit_secret, ip_header: std::env::var("AUTODEX_IP_HEADER").ok() })
+            require_invite: on("AUTODEX_REQUIRE_INVITE"), model_version, limit_secret, ip_header: std::env::var("AUTODEX_IP_HEADER").ok(), development: false })
     }
 }
 
@@ -83,6 +86,17 @@ pub async fn connect_db(t: Target<'_>) -> Result<Db> {
 }
 
 /// The higher of `PRAGMA user_version` (local files) and the `meta` row (every database; Turso refuses to set the pragma).
+/// A database used with the development model is test data for good: the real model refuses it, so no development
+/// catch can ever become a genuine collection entry. The mark is a `meta` row (`autodex-server mark-test-data`).
+pub async fn is_test_data(c: &Connection) -> Result<bool> {
+    Ok(c.query_opt("SELECT value FROM meta WHERE key = 'test_data'", (), |r| r.get::<i64>(0)).await?.unwrap_or(0) == 1)
+}
+
+pub async fn mark_test_data(c: &Connection) -> Result<()> {
+    c.exec("INSERT INTO meta (key, value) VALUES ('test_data', 1) ON CONFLICT DO UPDATE SET value = 1", ()).await?;
+    Ok(())
+}
+
 pub async fn schema_version(c: &Connection) -> Result<i64> {
     let pragma: i64 = c.query_row("PRAGMA user_version", (), |r| r.get(0)).await?;
     let has_meta: bool = c.query_row("SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE name = 'meta')", (), |r| r.get(0)).await?;

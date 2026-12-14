@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""End-to-end checks of a deployed AutoDex test backend (one with AUTODEX_TEST_DEPLOYMENT=1). Standard library only.
+"""End-to-end checks of a deployed AutoDex test backend (one with AUTODEX_TEST_DEPLOYMENT=1: development model, no XP).
+Standard library only.
 
     AUTODEX_TEST_INVITES=code1,code2 python3 dev/verify_deployment.py https://autodex-beta.vercel.app
 
@@ -54,8 +55,8 @@ def main():
         sys.exit("set AUTODEX_TEST_INVITES to two single-use invitation codes")
     check("https", BASE.startswith("https://"))
     s, about = call("GET", "/v1/about")
-    check("about: invitation-only, no donation link, test model labelled",
-          s == 200 and about["registration"] == "invite" and about["donation_url"] is None and about["model_version"] == "fake-dev", about)
+    check("about: invitation-only, no donation link, development model labelled",
+          s == 200 and about["registration"] == "invite" and about["donation_url"] is None and about["model_version"] == "fake-dev" and about.get("development") is True, about)
     check("health", call("GET", "/health")[0] == 200)
 
     users = [(f"verify_{secrets.token_hex(4)}", secrets.token_urlsafe(18)) for _ in range(2)]
@@ -74,17 +75,17 @@ def main():
         call("PUT", "/v1/me/region", t, {"region": "gcc"})
 
     s, v = identify(a, (230, 30, 30), seed=101)
-    check("identify (development model)", s == 200 and v["known"], (s, v))
+    check("identify (development model, labelled)", s == 200 and v["known"] and v.get("development") is True, (s, v))
     sid, car = v["sighting_id"], v["predictions"][0]["vehicle_id"]
     s, c = call("POST", f"/v1/sightings/{sid}/claim", a, {"vehicle_id": car})
-    check("claim pays first-catch XP", s == 200 and c["first_catch"] and c["xp_awarded"] > 0, (s, c))
+    check("development claim is recorded but pays no XP or achievements", s == 200 and c["first_catch"] and c["development"] and c["xp_awarded"] == 0 and c["new_achievements"] == [], (s, c))
     xp_after_claim = c["total_xp"] if s == 200 else None
     check("claiming twice is refused", call("POST", f"/v1/sightings/{sid}/claim", a, {"vehicle_id": car})[0] == 409)
     s, v = identify(b, (230, 30, 30), seed=101)
-    s2, _ = call("POST", f"/v1/sightings/{v['sighting_id']}/claim", b, {"vehicle_id": v["predictions"][0]["vehicle_id"]})
-    check("someone else's photo is a duplicate", s == 200 and s2 == 409, (s, s2))
+    s2 = call("POST", f"/v1/sightings/{v['sighting_id']}/claim", b, {"vehicle_id": v["predictions"][0]["vehicle_id"]})[0] if s == 200 else None
+    check("someone else's photo is a duplicate", s == 200 and s2 == 409, (s, v if s != 200 else s2))
     s, me = call("GET", "/v1/me", a)
-    check("XP is the server's ledger total", s == 200 and me["xp"] == xp_after_claim, (me, xp_after_claim))
+    check("XP is the server's ledger total (zero under the development model)", s == 200 and me["xp"] == xp_after_claim == 0, (me, xp_after_claim))
 
     # Six claims of one sighting at once: exactly one may succeed.
     s, v = identify(b, (30, 40, 230), seed=202)

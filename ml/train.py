@@ -70,8 +70,9 @@ def main():
         model.load_state_dict(c["model"]); opt.load_state_dict(c["opt"]); sch.load_state_dict(c["sch"])
         scaler.load_state_dict(c["scaler"]); start, best = c["epoch"], c["best"]; print("resumed at epoch", start)
         if "rng" in c:  # sampler and augmentation continue from the saved random state (worker seeds still differ after a restart)
-            torch.set_rng_state(c["rng"])
-            if dev == "cuda" and "cuda_rng" in c: torch.cuda.set_rng_state(c["cuda_rng"])
+            # The checkpoint was loaded with map_location=dev; RNG states must be CPU byte tensors.
+            torch.set_rng_state(c["rng"].cpu())
+            if dev == "cuda" and c.get("cuda_rng") is not None: torch.cuda.set_rng_state(c["cuda_rng"].cpu())
     for ep in range(start, a.epochs):
         model.train(); t0 = time.time(); tot = 0.0
         for x, y in dtr:

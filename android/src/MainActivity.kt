@@ -309,6 +309,7 @@ class MainActivity : Activity() {
     private fun result(r: JSONObject) {
         val sid = r.getLong("sighting_id"); val known = r.getBoolean("known"); val preds = r.getJSONArray("predictions").objects()
         clear(if (known) "Is it one of these?" else "Not recognised")
+        if (r.optBoolean("development")) text("⚠ Development model: these answers are not a real identification.", 14f).setTextColor(0xFFE65100.toInt())
         if (!known) text("This does not look enough like any car AutoDex knows. You can tell us what it is.")
         else for (p in preds) button("${name(p)}  ${years(p)}\n${(p.getDouble("confidence") * 100).toInt()}% confident") { claim(sid, p) }
         button(if (known) "None of these" else "Suggest the right car") { correct(sid) }
@@ -331,6 +332,7 @@ class MainActivity : Activity() {
                     val tier = c.getInt("tier")
                     text(name(p), 20f); text("Game tier: " + Images.TIER_NAMES[tier - 1]).setTextColor(Images.TIER_COLORS[tier - 1])
                     text("+${c.getInt("xp_awarded")} XP · level ${c.getInt("level")}")
+                    if (c.optBoolean("development")) text("⚠ Development model: test entry, no XP or achievements.", 14f).setTextColor(0xFFE65100.toInt())
                     val won = c.getJSONArray("new_achievements")
                     for (i in 0 until won.length()) text("🏆 " + achievement(won.getString(i)))
                     button("Make a discovery card") { card(sid, name(p), years(p), tier) }

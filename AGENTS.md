@@ -82,7 +82,7 @@ APKs, keystores, `.env` files.
 
 ## 5. Build and test
 
-    cd server && cargo test --locked          # 9 unit + 25 API + 1 contract test; no model or data needed
+    cd server && cargo test --locked          # 9 unit + 27 API + 1 contract test; no model or data needed
     cd core && cargo test --locked
     cd native && cargo test --locked          # model-dependent checks skip without AUTODEX_TEST_MODEL
     android/test/run.sh                       # app security policy tests on a host JVM (needs kotlinc, KOTLIN_HOME)

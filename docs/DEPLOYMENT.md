@@ -131,6 +131,25 @@ derived from the 18 ms transaction), so claims, with the most statements, are th
 4. **Turn `AUTODEX_TEST_DEPLOYMENT` off** before giving invites to anyone outside the team, so nobody mistakes the
    development model for recognition.
 
+### Release backend (prepared 2026-12-14, not deployed)
+
+- Turso database `autodex-release` (aws-ap-south-1): schema 2, 24 vehicles, **no** test-data mark; credentials in
+  `~/.config/autodex/turso-release.env` (mode 600, owner's machine). It must never be used with the development model.
+- Three beta invitation codes exist there with **0 uses** (notes `beta-tester-1..3`); the codes are in
+  `~/.config/autodex/beta-invites.txt` (mode 600). After release validation: `autodex-server set-invite-uses beta-tester-1 1`
+  (and 2, 3) with the release env loaded.
+- Real model: `AUTODEX_WEIGHTS_CLEARED=1 deploy/vercel/deploy.sh --prod --model DIR` into a project whose env points at the
+  release database, without `AUTODEX_TEST_DEPLOYMENT`. Built and started locally against the release database with the pilot
+  model (PC): `/v1/about` showed the real model, `development: false`, plate hiding on. Not uploaded: rights unresolved.
+- Guards: the function refuses a test-data database without `AUTODEX_TEST_DEPLOYMENT`, and the reverse; the deploy script
+  refuses weights without the clearance variable.
+
+### Free-tier monitoring
+
+`ops/usage-monitor.sh install` runs `ops/usage_monitor.py` once a day (systemd user timer): `vercel billing usage` and
+`turso plan show`, one log line per resource in `~/.local/state/autodex/usage.log`, a desktop notification at 50% or on any
+error, and an alert if the Vercel plan is not Hobby or Turso overages are enabled. It only reads.
+
 ## 4. Android connectivity
 
 Release builds accept only `https://` server addresses (`android/src/Policy.kt`) and have no address built in: testers type

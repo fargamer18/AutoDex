@@ -6,6 +6,7 @@
     "vehicle_id": "bmw-3-series-e30"
   },
   "response": {
+    "development": false,
     "first_catch": true,
     "level": 2,
     "new_achievements": [

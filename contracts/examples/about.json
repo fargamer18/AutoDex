@@ -3,6 +3,7 @@
   "path": "/v1/about",
   "response": {
     "classes": 24,
+    "development": false,
     "donation_url": null,
     "model_note": "Development fake model: it picks a car from the photo's colour. Answers are meaningless.",
     "model_version": "fake-dev",

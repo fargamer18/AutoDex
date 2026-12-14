@@ -67,6 +67,9 @@ the same pull request. Each open item has a GitHub issue on the project board.
 
 ## Owner decisions pending
 
+- Weights hosting rights (reports/model-rights-2026-12-14.md): the baseline classifier and the plate detector start from
+  ImageNet weights; the distilled classifier does not. No weights are deployed until this is settled.
+
 Hosting; licence; model weight redistribution rights (ImageNet start, CC BY-SA training photos); release key backup; tester
 access model (personal repo = write access); public project URL for the Wikimedia User-Agent; street photos; disk space;
 approval for further training and for lifting the 24-class cap.

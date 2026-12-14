@@ -5,6 +5,7 @@
     "multipart": "photo (1 to 4 JPEG/PNG/WebP files), optional region"
   },
   "response": {
+    "development": false,
     "known": false,
     "plates": [
       [

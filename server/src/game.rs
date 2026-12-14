@@ -64,11 +64,13 @@ async fn is_duplicate(c: &Connection, user: i64, sighting: i64) -> Result<bool> 
 }
 
 #[derive(Serialize)]
-pub struct Claim { pub xp_awarded: i64, pub first_catch: bool, pub tier: i64, pub new_achievements: Vec<String>, pub total_xp: i64, pub level: i64 }
+pub struct Claim { pub xp_awarded: i64, pub first_catch: bool, pub tier: i64, pub new_achievements: Vec<String>, pub total_xp: i64, pub level: i64, pub development: bool }
 
 /// Turn a pending sighting into a garage entry. The caller has established that `vehicle` is legitimate for it.
 /// `top` is the model's first choice when the user picked from its predictions; None when a moderator decided.
-pub async fn claim(c: &Connection, user: i64, sighting: i64, vehicle: &str, variant: Option<&str>, top: Option<&str>) -> Result<Claim> {
+/// `development`: the server runs the development model, whose answers mean nothing. Every check still applies (ownership,
+/// duplicates, one claim per sighting), but the claim pays no XP and earns no achievements.
+pub async fn claim(c: &Connection, user: i64, sighting: i64, vehicle: &str, variant: Option<&str>, top: Option<&str>, development: bool) -> Result<Claim> {
     if is_duplicate(c, user, sighting).await? { return Err(Error::Conflict("this photo has already been used")); }
     if let Some(v) = variant {
         let ok: bool = c.query_row("SELECT EXISTS (SELECT 1 FROM variants WHERE id = ?1 AND vehicle_id = ?2)", params![v, vehicle], |r| r.get(0)).await?;
@@ -86,12 +88,12 @@ pub async fn claim(c: &Connection, user: i64, sighting: i64, vehicle: &str, vari
     let paid = match top { Some(t) if t != vehicle => tier.min(self::tier(c, t, &region).await?), _ => tier };
     let base = TIER_XP[(paid - 1) as usize];
     // Variants are self-declared and unverified, so they never change XP.
-    let amount = if first { base } else if recent >= REPEAT_XP_PER_DAY { 0 } else { (base / 10).max(1) };
+    let amount = if development { 0 } else if first { base } else if recent >= REPEAT_XP_PER_DAY { 0 } else { (base / 10).max(1) };
     let mut gained = grant(c, user, amount, "catch").await?;
-    let (bonus, new) = award(c, user, vehicle).await?;
+    let (bonus, new) = if development { (0, vec![]) } else { award(c, user, vehicle).await? };
     gained += bonus;
     let total = xp(c, user).await?;
-    Ok(Claim { xp_awarded: gained, first_catch: first, tier, new_achievements: new, total_xp: total, level: level(total) })
+    Ok(Claim { xp_awarded: gained, first_catch: first, tier, new_achievements: new, total_xp: total, level: level(total), development })
 }
 
 /// Grant milestones and the sets `vehicle` belongs to, if now complete. Only those sets can have changed, so a claim
