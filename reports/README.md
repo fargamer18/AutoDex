@@ -17,6 +17,9 @@ one and update `docs/`. Every figure states its data and machine; PC, emulator a
 | [distillation-breakdown-2026-12-15.md](distillation-breakdown-2026-12-15.md) | 2026-12-15 | analysis of saved outputs | per-car and make/model/generation breakdown; teacher gain over scratch, sign test p = 0.0044 |
 | [release-tests-0.1.0.md](release-tests-0.1.0.md) | 2026-12-15 | measured (emulator) | release test plan, partial: install, HTTPS-only, invitation gate, update 100 -> 101, key mismatch |
 | [embedding-recognition.md](embedding-recognition.md) | 2026-12-15 | measured (validation, test once) | embedding proof of concept: backbones, heads, dimensions, references per car, withheld cars, gallery size, cost |
+| [thermal-guard-2026-12-15.md](thermal-guard-2026-12-15.md) | 2026-12-15 | measured (PC, controlled load) | why the old guard let the CPU reach 104 C; guard v2 with the owner's limits; validation |
+| [apk-reproducibility.md](apk-reproducibility.md) | 2026-12-15 | measured (PC) | why the two version-100 APKs differ; pinned toolchain; byte-identical rebuilds of 0.1.2-alpha (102) |
+| [retrieval-scoring-65.md](retrieval-scoring-65.md) | 2026-12-15 | measured (validation only) | #65: mean-of-5 vs k = 1, adaptive k, capped references; default kept |
 | [embedding-study.md](embedding-study.md) | 2026-12-14 | measured (validation only) | DINOv2 retrieval (k-NN, prototypes) as the route past a few hundred cars |
 | [plates-licence-audit-2026-12-14.md](plates-licence-audit-2026-12-14.md) | 2026-12-14 | audit | licences of the plate-detector training photos |
 | [android-studio-gradle-2026-12-15.md](android-studio-gradle-2026-12-15.md) | 2026-12-15 | investigation (nothing installed) | Android Studio and Gradle compatibility: options, APK and dependency cost, recommendation |

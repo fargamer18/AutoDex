@@ -1,12 +1,15 @@
 //! Runs the production reference index (`autodex_core::retrieval`) over embeddings written by `ml/embed_poc.py`, so the
 //! embedding experiments measure the same FP16 storage and k-NN-mean scoring the server and phone would use.
 //!
-//!   retrieval_eval INPUT K TOP > answers.tsv
+//!   retrieval_eval INPUT K TOP [SCORING] > answers.tsv
+//!
+//! SCORING (issue #65): `mean` (default, mean of the K best), `adaptive:PER` (per-vehicle k = clamp(round(n/PER), 1, K)),
+//! `cap:N` (keep the first N references per vehicle, then mean of the K best).
 //!
 //! INPUT (little-endian): dim u32, references u32, then per reference a u16 length + UTF-8 vehicle id, then the reference
 //! vectors (f32, dim each), then queries u32 and the query vectors (f32). Output: one line per query with TOP pairs
 //! "vehicle<TAB>score". stderr: index size and search time per query (p50/p95, one thread).
-use autodex_core::retrieval::RefIndex;
+use autodex_core::retrieval::{RefIndex, Scoring};
 use std::{
     io::{BufWriter, Read, Write},
     time::Instant,
@@ -41,11 +44,21 @@ fn main() {
     for (id, v) in ids.iter().zip(refs.chunks_exact(dim)) {
         ix.add(id, v).unwrap();
     }
+    let mode = a.get(4).map(String::as_str).unwrap_or("mean");
+    let scoring = match mode.split_once(':') {
+        Some(("adaptive", per)) => Scoring::Adaptive { k, per: per.parse().unwrap() },
+        Some(("cap", n)) => {
+            ix = ix.capped(n.parse().unwrap());
+            Scoring::MeanTopK(k)
+        }
+        None if mode == "mean" => Scoring::MeanTopK(k),
+        _ => panic!("unknown scoring {mode}: mean, adaptive:PER or cap:N"),
+    };
     let mut out = BufWriter::new(std::io::stdout().lock());
     let mut t = Vec::with_capacity(nq);
     for q in qs.chunks_exact(dim) {
         let s = Instant::now();
-        let m = ix.search(q, k, top).unwrap();
+        let m = ix.search_with(q, scoring, top).unwrap();
         t.push(s.elapsed().as_secs_f64() * 1e3);
         let line: Vec<String> = m.iter().map(|m| format!("{}\t{:.6}", m.vehicle_id, m.score)).collect();
         writeln!(out, "{}", line.join("\t")).unwrap();

@@ -5,7 +5,7 @@
 #   systemd-run --user --unit=autodex-teacher ops/teacher.sh        log: ops/logs/teacher.log
 set -eu
 cd "$(dirname "$0")/.."; PY=/var/tmp/autodex/venv/bin/python; L=ops/logs/teacher.log; mkdir -p ops/logs
-systemctl --user is-active --quiet autodex-thermal || systemd-run --user --unit=autodex-thermal --description="AutoDex temperature guard" /usr/bin/python3 -u "$PWD/ops/thermal_guard.py"
+ops/ensure-guard.sh
 echo "$(date -Is) probe" >> $L
 timeout 3h nice -n 5 $PY -u ml/teacher_probe.py >> $L 2>&1
 timeout 10m $PY ml/distill_smoke.py 48 >> $L 2>&1 || echo "$(date -Is) distill smoke FAILED (see above)" >> $L

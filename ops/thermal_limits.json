@@ -1,0 +1,9 @@
+{
+  "_comment": "Owner's limits (2026-12-15). Read by ops/thermal_guard.py and android/emu_test.py. Degrees C; seconds.",
+  "cpu": {"reduce": 75, "throttle": 80, "suspend": 85, "emergency": 90, "resume": 70},
+  "gpu": {"reduce": 70, "throttle": 75, "suspend": 80, "emergency": 85, "resume": 65},
+  "resume_hold_s": 60,
+  "poll_s": 2,
+  "break_every_s": 3600,
+  "break_s": 720
+}

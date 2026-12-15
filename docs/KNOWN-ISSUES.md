@@ -68,6 +68,10 @@ the same pull request. Each open item has a GitHub issue on the project board.
 - Comments in `ml/data.py`, `ml/plates.py`, `ml/evaluate.py`, `ml/phase2_report.py` still name `server/src/vision.rs` (now
   `core/src/lib.rs`); left alone while the distillation pipeline uses those scripts.
 - `android/emu_test.py` needs the owner's pilot test photos; contributors cannot run the full UI suite yet.
+- On the owner's GTX 1650 Ti (3.6 GB), fp16 MobileNetV3 inference returns NaN for batches of 100 or more (fine at 64 and in
+  fp32; measured 2026-12-15). ml/embed_train.py runs every forward pass in chunks of 64 and stops on non-finite values.
+- The owner's laptop sits at 55-76 C Tctl near idle; with the 75/70 C marks, guarded jobs often run at a low CPU quota
+  (reports/thermal-guard-2026-12-15.md).
 - No licence chosen; contributions cannot be accepted under a licence until one is.
 - Dependency licence texts are not yet bundled with binaries (needed before any distribution beyond collaborators).
 - The repository is public (owner decision 2026-12-15, docs/HISTORY.md); older documents said private. No licence yet: all
@@ -79,8 +83,8 @@ the same pull request. Each open item has a GitHub issue on the project board.
   ImageNet terms) or measure DINOv2-S + probe hosting; the distilled student was not promoted. No weights are deployed.
 - Plate detector: approve the from-scratch training run (~4.1 h), and optionally a Flickr API key to verify licences live.
 - Embedding recognition: proof of concept done (reports/embedding-recognition.md): cars added through references alone
-  reach 33-45% generation, 68-74% make, so no car beyond the 24 counts as recognisable. Next needs approval: the 500-car
-  data stage (crawl) and one end-to-end metric-learning run.
+  reach 33-45% generation, 68-74% make, so no car beyond the 24 counts as recognisable. 2026-12-15: the 500-car crawl,
+  unknown set and one metric-learning run (#62-#65) are approved; the run starts only through ops/stage500_gate.sh.
 
 Hosting; licence; model weight redistribution rights (ImageNet start, CC BY-SA training photos); release key backup; tester
 access model (personal repo = write access); public project URL for the Wikimedia User-Agent; street photos; disk space;

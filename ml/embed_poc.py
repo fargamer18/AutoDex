@@ -212,13 +212,13 @@ def embedder(cfg):
 
 
 # ---------- evaluation through the Rust index ----------
-def rust_search(ref_ids, Rv, Qv, k=K, top=5):
+def rust_search(ref_ids, Rv, Qv, k=K, top=5, scoring="mean"):
     fd, name = tempfile.mkstemp(suffix=".bin", prefix="embed_poc_"); os.close(fd); p = pathlib.Path(name)
     with p.open("wb") as f:
         f.write(np.array([Rv.shape[1], len(ref_ids)], "<u4").tobytes())
         for i in ref_ids: b = i.encode(); f.write(np.array([len(b)], "<u2").tobytes() + b)
         f.write(np.ascontiguousarray(Rv, "<f4").tobytes()); f.write(np.array([len(Qv)], "<u4").tobytes()); f.write(np.ascontiguousarray(Qv, "<f4").tobytes())
-    r = subprocess.run([str(RUST), str(p), str(k), str(top)], capture_output=True, text=True, check=True); p.unlink()
+    r = subprocess.run([str(RUST), str(p), str(k), str(top), scoring], capture_output=True, text=True, check=True); p.unlink()
     ans = [[(l.split("\t")[i], float(l.split("\t")[i + 1])) for i in range(0, len(l.split("\t")), 2)] for l in r.stdout.splitlines()]
     return ans, json.loads(r.stderr.strip().splitlines()[-1])
 
@@ -231,7 +231,7 @@ def no_leak(qs, refs):
     return [x for x, n in zip(qs, near) if not n], int(near.sum())
 
 
-def evaluate(cfg, R, split="val", per_class=None, seed=0, nm=None, cars=None, k=K):
+def evaluate(cfg, R, split="val", per_class=None, seed=0, nm=None, cars=None, k=K, scoring="mean"):
     """References: train photos of every seen and novel car (optionally per_class of them). Queries: `split` photos."""
     idx, E, _ = embedder(cfg); bb, kind, d = cfg
     refs = [r for r in R if r["role"] in ("seen", "novel") and r["split"] == "train" and (cars is None or r["class"] in cars)]
@@ -245,15 +245,15 @@ def evaluate(cfg, R, split="val", per_class=None, seed=0, nm=None, cars=None, k=
     if kind == "raw": Rv, Qv = unit(Rv), unit(Qv)
     if kind == "pca":
         m = Rv.mean(0); _, _, V = np.linalg.svd(Rv - m, full_matrices=False); Rv, Qv = unit((Rv - m) @ V[:d].T), unit((Qv - m) @ V[:d].T)
-    ans, timing = rust_search([r["class"] for r in refs], Rv, Qv, k=k)
-    return score(qs, ans, nm) | {"k": k, "queries_dropped_near_duplicate": dropped, "references": len(refs), "rust": timing}
+    ans, timing = rust_search([r["class"] for r in refs], Rv, Qv, k=k, scoring=scoring)
+    return score(qs, ans, nm) | {"k": k, "scoring": scoring, "queries_dropped_near_duplicate": dropped, "references": len(refs), "rust": timing}
 
 
-def score(qs, ans, nm, th=None):
+def score(qs, ans, nm, th=None, groups=("seen", "novel", "pilot", "other", "hardneg")):
     role = np.array([q["role"] for q in qs]); top1 = np.array([a[0][0] for a in ans]); s1 = np.array([a[0][1] for a in ans]); y = np.array([q["class"] for q in qs])
     u = role == "unknown"; th = float(np.quantile(s1[u], 1 - FAR)) + 1e-6 if th is None else th
     out = {"threshold": round(th, 4)}
-    for grp in ("seen", "novel", "pilot", "other", "hardneg"):
+    for grp in groups:
         m = (role == grp) if grp in ("seen", "novel") else np.array([q["ds"] == grp for q in qs])
         if not m.any(): continue
         ok = top1[m] == y[m]; acc = s1[m] >= th; pr = list(zip(top1[m], y[m])); idx_ = np.where(m)[0]
@@ -303,6 +303,20 @@ def run_eval(R, nm):
                "50": [evaluate(c, R, nm=nm, cars=set(pilot) | set(np.random.default_rng(s).choice(rest, 26, replace=False))) for s in SEEDS],
                str(len(pilot) + len(rest)): [evaluate(c, R, nm=nm)]}
         f.write_text(json.dumps(res, indent=1)); print(f"scale {cfgname(c)} done", flush=True)
+
+
+SCORINGS = [(5, "mean"), (1, "mean"), (5, "adaptive:2"), (5, "adaptive:3"), (5, "adaptive:4"), (5, "cap:5"), (5, "cap:10")]
+
+
+def run_scoring(R, nm):
+    """Issue #65 (owner-approved 2026-12-15): fair scoring when cars have unequal reference counts. Validation only, on the
+    proof-of-concept embeddings: mean of 5 (production default), k = 1, adaptive k (per = 2/3/4), and capped indexes
+    (5/10 references per car). The test split is not read."""
+    for c in choose():
+        f = EVAL / f"scoring_{cfgname(c)}.json"
+        if f.exists(): continue
+        res = {f"k{k}_{m}": evaluate(c, R, nm=nm, k=k, scoring=m) for k, m in SCORINGS}
+        f.write_text(json.dumps(res, indent=1)); print(f"scoring {cfgname(c)} done", flush=True)
 
 
 def key_metric(e):
@@ -373,6 +387,7 @@ def main():
         for c in CONFIGS_HEAD: train_head(*c, R)
     if stage in ("eval", "all"): run_eval(R, nm)
     if stage in ("final", "all"): final(R, nm)
+    if stage == "scoring": run_scoring(R, nm)  # not in "all": issue #65, run on its own
     if stage in ("cost", "all"): cost()
     (OUT / "names.json").write_text(json.dumps({k: list(v) for k, v in sorted(nm.items())}, indent=0))
 

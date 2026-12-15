@@ -20,6 +20,16 @@ pub struct Match {
     pub score: f32,
 }
 
+/// How a vehicle's score is formed from its references' similarities to the query.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Scoring {
+    /// Mean of the `k` best references (fewer if the vehicle has fewer). Favours vehicles with many references.
+    MeanTopK(usize),
+    /// Mean of the best `clamp(round(n / per), 1, k)` references, `n` = the vehicle's reference count: a car with few
+    /// photos is judged on its best one(s), not on an average that includes its weak ones (issue #65, option B).
+    Adaptive { k: usize, per: usize },
+}
+
 #[derive(Debug, Default)]
 pub struct RefIndex {
     dim: usize,
@@ -78,9 +88,43 @@ impl RefIndex {
         Ok(())
     }
 
+    /// Number of references held for each vehicle, in index order.
+    pub fn refs_per_vehicle(&self) -> Vec<usize> {
+        let mut n = vec![0; self.vehicles.len()];
+        for &l in &self.labels {
+            n[l as usize] += 1;
+        }
+        n
+    }
+
+    /// A copy keeping at most `max` references per vehicle (the first ones added), so cars with many photos are not
+    /// favoured by k-nearest scoring (issue #65, option A). Deterministic: depends only on insertion order.
+    pub fn capped(&self, max: usize) -> Self {
+        let mut out = Self::new(self.dim);
+        let mut kept = vec![0usize; self.vehicles.len()];
+        for (row, &l) in self.vecs.chunks_exact(self.dim).zip(&self.labels) {
+            if kept[l as usize] < max {
+                kept[l as usize] += 1;
+                let id = &self.vehicles[l as usize];
+                let label = *out.by_id.entry(id.clone()).or_insert_with(|| {
+                    out.vehicles.push(id.clone());
+                    (out.vehicles.len() - 1) as u32
+                });
+                out.labels.push(label);
+                out.vecs.extend_from_slice(row);
+            }
+        }
+        out
+    }
+
     /// The `top` best vehicles for `query`, each scored by the mean of its `k` most similar references (fewer if the
     /// vehicle has fewer). Highest score first; ties keep index order.
     pub fn search(&self, query: &[f32], k: usize, top: usize) -> Result<Vec<Match>, String> {
+        self.search_with(query, Scoring::MeanTopK(k), top)
+    }
+
+    /// Like `search`, with a choice of scoring rule (issue #65).
+    pub fn search_with(&self, query: &[f32], scoring: Scoring, top: usize) -> Result<Vec<Match>, String> {
         if query.len() != self.dim {
             return Err(format!("query has {} values, index expects {}", query.len(), self.dim));
         }
@@ -89,17 +133,25 @@ impl RefIndex {
             return Err("query is zero or not finite".into());
         }
         let q: Vec<f32> = query.iter().map(|v| v / norm).collect();
-        let k = k.max(1);
+        // Per-vehicle k: the same k for all, or one that shrinks with the vehicle's reference count.
+        let ks: Vec<usize> = match scoring {
+            Scoring::MeanTopK(k) => vec![k.max(1); self.vehicles.len()],
+            Scoring::Adaptive { k, per } => {
+                let per = per.max(1);
+                self.refs_per_vehicle().iter().map(|&n| ((n + per / 2) / per).clamp(1, k.max(1))).collect()
+            }
+        };
+        let k = ks.iter().copied().max().unwrap_or(1);
         let lut = f16_table();
         // Best k similarities per vehicle, kept sorted descending (k is small: a few references).
         let mut best: Vec<Vec<f32>> = vec![Vec::with_capacity(k); self.vehicles.len()];
         for (row, &label) in self.vecs.chunks_exact(self.dim).zip(&self.labels) {
             let s = dot(row, &q, lut);
-            let b = &mut best[label as usize];
-            if b.len() < k || s > b[b.len() - 1] {
+            let (b, kv) = (&mut best[label as usize], ks[label as usize]);
+            if b.len() < kv || s > b[b.len() - 1] {
                 let at = b.partition_point(|&v| v >= s);
                 b.insert(at, s);
-                b.truncate(k);
+                b.truncate(kv);
             }
         }
         let mut out: Vec<Match> = best
@@ -393,5 +445,43 @@ mod tests {
             t[t.len() / 2],
             t[t.len() * 95 / 100]
         );
+    }
+
+    /// Issue #65: a car with many near-ish references outscores a car with one very close reference under mean-of-k;
+    /// both remedies let the close one win.
+    #[test]
+    fn reference_count_bias_and_its_remedies() {
+        let dim = 4;
+        let mut ix = RefIndex::new(dim);
+        let q = [1.0, 0.0, 0.0, 0.0];
+        // "many": 20 references at cosine ~0.8 to the query. "few": one at ~0.97 and four far ones (~0).
+        for _ in 0..20 {
+            ix.add("many", &[0.8, 0.6, 0.0, 0.0]).unwrap();
+        }
+        ix.add("few", &[0.97, 0.0, 0.243, 0.0]).unwrap();
+        for _ in 0..4 {
+            ix.add("few", &[0.0, 0.0, 0.0, 1.0]).unwrap();
+        }
+        assert_eq!(ix.refs_per_vehicle(), vec![20, 5]);
+        assert_eq!(ix.search(&q, 5, 1).unwrap()[0].vehicle_id, "many"); // the bias
+        let a = ix.search_with(&q, Scoring::Adaptive { k: 5, per: 4 }, 2).unwrap();
+        assert_eq!(a[0].vehicle_id, "few"); // few: k = round(5/4) = 1
+        assert!((a[0].score - 0.97).abs() < 0.01 && (a[1].score - 0.8).abs() < 0.01);
+        assert_eq!(ix.search_with(&q, Scoring::MeanTopK(5), 2).unwrap(), ix.search(&q, 5, 2).unwrap());
+        // k = 1 for everyone is the per = huge limit
+        assert_eq!(ix.search_with(&q, Scoring::Adaptive { k: 5, per: 1000 }, 1).unwrap()[0].vehicle_id, "few");
+    }
+
+    #[test]
+    fn capped_keeps_first_references_per_vehicle() {
+        let mut ix = RefIndex::new(2);
+        for i in 0..7 {
+            ix.add("a", &[1.0, i as f32]).unwrap();
+        }
+        ix.add("b", &[0.0, 1.0]).unwrap();
+        let c = ix.capped(3);
+        assert_eq!((c.len(), c.vehicles(), c.refs_per_vehicle()), (4, 2, vec![3, 1]));
+        assert_eq!(&c.vecs[..6], &ix.vecs[..6]); // the first three of "a", bit for bit
+        assert_eq!(c.capped(3).to_bytes(), c.to_bytes());
     }
 }

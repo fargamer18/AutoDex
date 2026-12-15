@@ -11,8 +11,9 @@ URL=${1:-${AUTODEX_TEST_URL:-$(head -1 "$HOME/.config/autodex/test-backend-url" 
 S=/var/tmp/autodex/sdk; PORT=5580; SERIAL=emulator-$PORT; U=autodex-emu; L=ops/logs/emulator.log; mkdir -p ops/logs
 export ANDROID_SDK_ROOT=$S ANDROID_HOME=$S ANDROID_AVD_HOME=$S/avd
 say() { echo "$(date -Is) $*" | tee -a $L; }
-t=$(for h in /sys/class/hwmon/*; do [ "$(cat $h/name)" = k10temp ] && echo $(( $(cat $h/temp1_input) / 1000 )); done | head -1); t=${t:-0}
-[ "$t" -lt 88 ] || { say "CPU at ${t} C (hot mark 88 C): not starting the emulator"; exit 1; }
+# The refusal checks also "pass" against a dead backend (2026-12-15: the function returned 500 everywhere): require a live one.
+code=$(curl -s -m 20 -o /dev/null -w '%{http_code}' "$URL/healthz"); [ "$code" = 200 ] || { say "backend $URL/healthz answers $code: not testing"; exit 3; }
+. android/emu-preflight.sh
 free_mb=$(df --output=avail -BM /var/tmp | tail -1 | tr -dc 0-9)
 [ "$free_mb" -ge 7600 ] || { say "only ${free_mb} MB free in /var/tmp: the emulator needs about 7,400 MB for a clean device"; exit 1; }
 systemctl --user stop $U 2>/dev/null || true; systemctl --user reset-failed $U 2>/dev/null || true
@@ -20,6 +21,7 @@ systemd-run --user --unit=$U --description="AutoDex Android 15 x86_64 emulator (
     --setenv=ANDROID_SDK_ROOT=$S --setenv=ANDROID_HOME=$S --setenv=ANDROID_AVD_HOME=$S/avd \
     $S/emulator/emulator -avd t -port $PORT -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -accel on \
     -gpu swiftshader_indirect -memory 2048 -cores 2 -netdelay none -netspeed full >/dev/null
+ops/ensure-guard.sh
 timeout 300 adb -s $SERIAL wait-for-device
 timeout 300 sh -c "until [ \"\$(adb -s $SERIAL shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')\" = 1 ]; do sleep 3; done" \
     || { say "emulator did not boot in 5 minutes"; systemctl --user stop $U; exit 1; }

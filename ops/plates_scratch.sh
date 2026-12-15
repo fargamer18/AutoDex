@@ -19,7 +19,7 @@ say "start (pid $$)"
 for u in autodex-emu autodex-emu-backend autodex-distill; do systemctl --user is-active --quiet $u && { say "$u is running: not starting"; exit 0; }; done
 free_gb() { df --output=avail -B1G / | tail -1 | tr -d ' '; }
 [ "$(free_gb)" -ge 2 ] || { say "only $(free_gb) GB free: not starting"; exit 0; }
-systemctl --user is-active --quiet autodex-thermal || systemd-run --user --unit=autodex-thermal --description="AutoDex temperature guard" /usr/bin/python3 -u "$PWD/ops/thermal_guard.py" >/dev/null
+ops/ensure-guard.sh
 timeout 10m $PY ml/plates_licence_audit.py >> $L 2>&1
 if ! grep -q '"epoch": 96' artifacts/$N/log.jsonl 2>/dev/null; then
     say "training (resumes from artifacts/$N/last.pt if present)"

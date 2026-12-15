@@ -39,6 +39,12 @@ def install(apk, replace=True):
 def version_code(): return (re.search(r"versionCode=(\d+)", sh("shell", "dumpsys", "package", PKG)) or [None, None])[1]
 
 
+def apk_version(apk):
+    bt = os.environ.get("BUILD_TOOLS", "/opt/android-sdk/build-tools/36.1.0")
+    out = subprocess.run([f"{bt}/aapt2", "dump", "badging", apk], capture_output=True, text=True).stdout
+    return re.search(r"versionCode='(\d+)'", out).group(1)
+
+
 def try_server(addr):
     set_field(0, addr); set_field(1, user); set_password(pw); tap("Create account"); time.sleep(4)
     return bool(find("Spot a car"))
@@ -67,7 +73,8 @@ def main():
         """Install checks need no account; only "session kept" does, so without an invitation the rest still runs."""
         if not os.environ.get("APK_NEXT"): skip("update 100 -> 101", "no APK_NEXT"); return
         ok, msg = install(os.environ["APK_NEXT"])
-        check("release candidate 101 (same key) installs over draft 100", ok and version_code() == "101", msg)
+        want = apk_version(os.environ["APK_NEXT"])  # the candidate's own version code (101 before, 102 for 0.1.2-alpha)
+        check(f"release candidate {want} (same key) installs over draft 100", ok and version_code() == want, f"{msg}; installed {version_code()}")
         sh("shell", "am", "start", "-n", f"{PKG}/.MainActivity"); time.sleep(4)
         if signed_in: check("session kept across the update", wait("Spot a car", 20)[0])
         else: skip("session kept across the update", "no account (no AUTODEX_TEST_INVITES given)")

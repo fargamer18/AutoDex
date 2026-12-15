@@ -37,8 +37,10 @@ echo '-dontwarn org.jetbrains.annotations.**' >> build/rules.pro
 echo '-keepclasseswithmembernames class * { native <methods>; }' >> build/rules.pro
 java -cp "$BT/lib/d8.jar" com.android.tools.r8.R8 --release --min-api 33 --lib "$JAR" --pg-conf build/rules.pro \
     --output build build/classes.jar "$K/lib/kotlin-stdlib.jar"
-# Reproducible: entries the zip step adds carry the commit time, so the same commit gives the same APK bytes.
-T=${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct 2>/dev/null || echo 315532800)}
+# Reproducible: entries the zip step adds carry a fixed time (1980-01-01, as aapt2's own entries do). The commit time was
+# used before, and the same sources then gave different bytes in the development and publication clones (reports/
+# apk-reproducibility.md: the two version-100 APKs differ only in these timestamps and the signature over them).
+T=${SOURCE_DATE_EPOCH:-315532800}
 touch -d "@$T" build/classes.dex
 (cd build && zip -qjX raw.apk classes.dex)
 # NATIVE_LIB=.../libautodex.so (native/, built for aarch64-linux-android with the NDK; docs/offline-jni.md) adds on-device
@@ -51,5 +53,8 @@ fi
 "$BT/zipalign" $ALIGN build/raw.apk build/aligned.apk
 # Development key. A release needs its own key, kept outside the repository: Android only accepts updates signed with the same one.
 [ -f "$KEY" ] || keytool -genkeypair -keystore "$KEY" -storepass:env KEYSTORE_PASS -alias autodex -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=AutoDex dev" 2>/dev/null
-"$BT/apksigner" sign --ks "$KEY" --ks-pass env:KEYSTORE_PASS --out build/autodex.apk build/aligned.apk
+# Signing schemes pinned to what 0.1.0-alpha shipped with (v1 + v3, no v2/v4), so a new apksigner default cannot change
+# the output. RSA signatures are deterministic: same input and key, same bytes.
+"$BT/apksigner" sign --ks "$KEY" --ks-pass env:KEYSTORE_PASS --v1-signing-enabled true --v2-signing-enabled false \
+    --v3-signing-enabled true --v4-signing-enabled false --out build/autodex.apk build/aligned.apk
 "$BT/apksigner" verify build/autodex.apk && ls -lh build/autodex.apk

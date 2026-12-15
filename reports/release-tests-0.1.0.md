@@ -44,3 +44,33 @@ The remaining items need **two single-use invitation codes on the test backend**
 approval to create invitation codes. With them, `AUTODEX_TEST_INVITES=c1,c2 RED_PHOTO=… APK_RELEASE=… APK_NEXT=… APK_DEV=…
 android/release-test.sh` runs registration, the session-kept check, claim, logout/login and deletion in about 5 minutes.
 Network-failure cases and the Galaxy A55 run (item 7) remain manual.
+
+## 0.1.2-alpha (102) release candidate, 2026-12-15 10:49 (EMULATOR, Android 15 x86_64)
+
+Owner approved two temporary single-use invitation codes on the isolated test backend. Inputs: the draft's own 100 APK
+(`2fed8d6a…`), the exact candidate `AutoDex-v0.1.2-alpha.apk` (`3084832f…`, reports/apk-reproducibility.md), and a
+development build at version code 200 signed with the development key.
+
+| Check | Result |
+|---|---|
+| Release 100 installs on a clean device; version code 100 | pass |
+| No server pre-filled; alpha label; `http://` and loopback refused | pass |
+| Registration without an invitation refused | pass, **but not meaningful**: see below |
+| Registration with an invitation | **fail: test backend down** |
+| Development-model note shown | **fail: no account** (follows from the above) |
+| 102 (same key) installs over 100 | installed (`Success`); the check failed only because it expected version 101 (test fixed) |
+| Session kept across the update | skipped (no account) |
+| Development build (other key) refused over the release | pass: `INSTALL_FAILED_UPDATE_INCOMPATIBLE` (signatures) |
+
+**The test backend is down.** Every endpoint (`/healthz`, `/v1/about`, `/v1/auth/register`) returns HTTP 500
+`FUNCTION_INVOCATION_FAILED` from Vercel; the deployment (created 2026-12-14 00:43, last verified 25/25 on 2026-12-14) has not
+changed, the Turso database is reachable and its token has no expiry, free-tier usage is under 50%, and Vercel returned no
+runtime log records. Redeploying an internet-facing service needs the owner's approval, so it was not done. The earlier
+refusal checks (here and in the 09:41-09:47 runs) also pass against a dead backend; `release-test.sh` now refuses to run
+unless `/healthz` answers 200.
+
+Cleanup: neither code was used and no account exists on the test database (checked: 0 users); both codes were revoked
+(`set-invite-uses … 0`) and the local file holding them was shredded. No real beta-tester invitation was touched.
+
+Still to run once the backend works: registration with an invitation, the session kept across 100 -> 102, claim,
+logout/login and account deletion (about 5 minutes; two new codes needed).

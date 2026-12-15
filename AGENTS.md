@@ -100,7 +100,9 @@ Run without private assets: `dev/run-server.sh` (server with the fake model on 1
 `docs/DEVELOPMENT.md`.
 
 Build hygiene: Rust builds stay `--locked`. If you are on the owner's machine, use your own `CARGO_TARGET_DIR` and never
-`/var/tmp/autodex/target*` (the owner's jobs use them). Disk is tight there.
+`/var/tmp/autodex/target*` (the owner's jobs use them). Disk is tight there. On the owner's machine every heavy command
+(cargo build/test, emulator, QEMU, benchmarks, GPU work) runs under the temperature guard: `ops/guarded.sh NAME command...`,
+never loose in a shell. Limits: `ops/thermal_limits.json`, design and validation: `reports/thermal-guard-2026-12-15.md`.
 
 ## 6. Constraints you must keep
 
@@ -155,7 +157,9 @@ Any change that could affect these needs a before/after measurement in the PR, l
 ## 7. Prohibited without the owner's explicit approval
 - Starting any training run, data crawl or large download; expanding beyond 24 recognised classes. (2026-12-15: the owner
   approved the embedding proof of concept, reports/embedding-recognition.md; each later stage, 500 cars and up, needs its
-  own approval after its report. The Wikidata catalogue import is approved; re-running its `fetch` stage is a crawl: ask
+  own approval after its report. 2026-12-15 later: the owner approved the stage-500 crawl #62, the unknown set #64, the
+  scoring study #65 and ONE training run #63, which only `ops/stage500_gate.sh` may start, once, when its conditions hold.
+  No other training run. The Wikidata catalogue import is approved; re-running its `fetch` stage is a crawl: ask
   first, `build` is offline and fine.)
 - Adding runtime dependencies, Gradle, Android libraries, paid services, or any infrastructure that needs an account.
 - Changing protected files (`baselines/`, `taxonomy/pilot_unknown.csv`, `fresh_unknown.csv`, `pilot_other.csv`,

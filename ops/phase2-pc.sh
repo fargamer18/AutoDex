@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."; L=ops/logs/phase2-pc.log; mkdir -p ops/logs
 echo "$(date -Is) waiting for the licence study" >> $L
 end=$(( $(date +%s) + 8 * 3600 ))
 while systemctl --user is-active --quiet autodex-pilot && [ "$(date +%s)" -lt $end ]; do sleep 60; done
-systemctl --user is-active --quiet autodex-thermal || systemd-run --user --unit=autodex-thermal --description="AutoDex temperature guard" /usr/bin/python3 -u "$PWD/ops/thermal_guard.py"
+ops/ensure-guard.sh
 echo "$(date -Is) upload-size study" >> $L
 timeout 3h nice -n 5 /var/tmp/autodex/venv/bin/python -I bench/resize.py >> $L 2>&1 && echo "$(date -Is) resize study saved" >> $L || echo "$(date -Is) resize study FAILED" >> $L
 /var/tmp/autodex/venv/bin/python ml/phase2_report.py >> $L 2>&1 || echo "$(date -Is) report FAILED" >> $L

@@ -36,14 +36,13 @@ def cpu_temp():
 
 
 def thermal(where):
-    """Same marks as ops/thermal_guard.py: hot 88 C waits for 78 C; critical 95 C also freezes the emulator meanwhile (10 min max)."""
+    """Pauses between steps when hot, with the owner's marks (ops/thermal_limits.json): at the throttle mark or with no reading,
+    wait until below the resume mark (10 min max). Freezing is left to ops/thermal_guard.py, which watches autodex-emu."""
+    lim = json.loads((ROOT / "ops/thermal_limits.json").read_text())["cpu"]
     t = cpu_temp(); out["temps_c"].append([where, t])
-    if t is None or t < 88: return
-    frozen = t >= 95
-    if frozen: subprocess.run(["systemctl", "--user", "freeze", "autodex-emu"], capture_output=True)
+    if t is not None and t < lim["throttle"]: return
     print(f"thermal: {t} C at {where}, waiting"); end = time.time() + 600
-    while time.time() < end and (cpu_temp() or 0) >= 78: time.sleep(10)
-    if frozen: subprocess.run(["systemctl", "--user", "thaw", "autodex-emu"], capture_output=True)
+    while time.time() < end and (cpu_temp() or 999) >= lim["resume"]: time.sleep(5)
     out.setdefault("thermal_pauses", []).append([where, t, round(cpu_temp() or 0, 1)])
 
 

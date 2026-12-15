@@ -59,6 +59,8 @@ jobs:
           rustfmt --check deploy/vercel/api/autodex.rs deploy/vercel/build.rs
       - name: Python syntax
         run: PYTHONPYCACHEPREFIX="$RUNNER_TEMP/pyc" python3 -m py_compile $(git ls-files '*.py')
+      - name: temperature guard decisions (stdlib only, no sensors)
+        run: python3 -m unittest discover -s ops/tests
       - name: shell scripts (errors only)
         run: git ls-files '*.sh' | xargs shellcheck -S error
       - name: repository guard (whole tree)

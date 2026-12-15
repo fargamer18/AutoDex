@@ -1,0 +1,10 @@
+# Pinned release toolchain (checked by android/build-release.sh; a mismatch refuses the build). Recorded 2026-12-15.
+# Update only on purpose, in its own commit, after showing that two builds still give identical bytes.
+# java: openjdk version "17.0.20.1" 2026-08-18      kotlinc: 2.5.0      build-tools: 36.1.0      zip: Info-ZIP 3.0
+e0c2803fbf9a1258051c3202daad46a2e00f33a0eb91258ac9fd373df0a832ce  BT/lib/d8.jar
+71e18adf733f5e112d1f062dbe6b0c2eb439a4d7c773d083c42a703c66f56df1  BT/lib/apksigner.jar
+012764928a2e5ad747531f669fcda1cf2ccd2d0b6eb8bdb728807c17e3cf16d0  BT/aapt2
+3975cdfd5379e72edbe01c6fb0a0cdc3fdb2badd9e219d0b3fe4fc35f521362a  BT/zipalign
+44a42f73196008f43d58e64b66899bf5eec932108d21b7c09f78064991c44348  K/lib/kotlin-compiler.jar
+6163cdd7e635d01bf9f0329f9b4e7f67bb46454497c235e82d129fee470183a7  K/lib/kotlin-stdlib.jar
+d9eb9da824d9e247a352f570f01e1169e725b2954bca9e283a71786c59b59f9a  JAR/android.jar

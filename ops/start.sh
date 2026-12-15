@@ -8,4 +8,4 @@ systemd-run --user --unit=autodex-pilot --description="AutoDex 24-car pilot" --w
     --setenv=PATH="$PATH" --setenv=HOME="$HOME" -p Nice=10 -p IOSchedulingClass=idle -p KillMode=mixed -p TimeoutStopSec=60 \
     /usr/bin/python3 -u ops/pipeline.py
 # The temperature guard runs beside the pipeline and stops with it.
-systemctl --user is-active --quiet autodex-thermal || systemd-run --user --unit=autodex-thermal --description="AutoDex temperature guard" /usr/bin/python3 -u "$PWD/ops/thermal_guard.py"
+ops/ensure-guard.sh

@@ -8,7 +8,7 @@ PY=/var/tmp/autodex/venv/bin/python; say() { echo "$(date -Is) $*"; }
 say "waiting for autodex-hardneg"; end=$(( $(date +%s) + 12 * 3600 ))
 while systemctl --user is-active --quiet autodex-hardneg && [ "$(date +%s)" -lt $end ]; do sleep 120; done
 [ -f artifacts/phase2/hardneg.json ] || { say "hard negatives not finished; the leak check needs them. Rerun later."; exit 1; }
-systemctl --user is-active --quiet autodex-thermal || systemd-run --user --unit=autodex-thermal --description="AutoDex temperature guard" /usr/bin/python3 -u "$PWD/ops/thermal_guard.py"
+ops/ensure-guard.sh
 for i in 1 2 3 4 5 6; do
   python3 -u ml/collect_commons.py run --set fresh --classes taxonomy/fresh_unknown.csv --depth 2 --per-class 60 --candidates 200; rc=$?
   [ $rc -eq 0 ] && break; say "collector exit $rc, retry in 15 min"; sleep 900

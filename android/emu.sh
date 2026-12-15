@@ -14,12 +14,7 @@ S=/var/tmp/autodex/sdk; PORT=5580; SERIAL=emulator-$PORT; U=autodex-emu; L=ops/l
 export ANDROID_SDK_ROOT=$S ANDROID_HOME=$S ANDROID_AVD_HOME=$S/avd
 say() { echo "$(date -Is) $*" | tee -a $L; }
 
-# Thermal protection: same limits as ops/thermal_guard.py. Do not start hot.
-# (Read hwmon directly: importing thermal_guard would run the guard itself.)
-t=$(for h in /sys/class/hwmon/*; do [ "$(cat $h/name)" = k10temp ] && echo $(( $(cat $h/temp1_input) / 1000 )); done | head -1); t=${t:-0}
-[ "$t" -lt 88 ] || { say "CPU at ${t} C (hot mark 88 C): not starting the emulator"; exit 1; }
-busy=$(for u in autodex-pilot autodex-phase2 autodex-hardneg autodex-teacher autodex-fresh autodex-distill; do systemctl --user is-active --quiet $u && echo $u; done | tr '\n' ' ')
-[ -n "$busy" ] && say "background jobs running ($busy): emulator kept at low priority, 2 cores"
+. android/emu-preflight.sh
 
 # -wipe-data recreates a 7.4 GB userdata image: refuse clearly instead of timing out (seen 2026-12-14).
 free_mb=$(df --output=avail -BM /var/tmp | tail -1 | tr -dc 0-9)
@@ -32,6 +27,7 @@ systemd-run --user --unit=$U --description="AutoDex Android 15 x86_64 emulator" 
     --setenv=ANDROID_SDK_ROOT=$S --setenv=ANDROID_HOME=$S --setenv=ANDROID_AVD_HOME=$S/avd \
     $S/emulator/emulator -avd t -port $PORT -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -accel on \
     -gpu swiftshader_indirect -memory 2048 -cores 2 -camera-back virtualscene -netdelay none -netspeed full >/dev/null
+ops/ensure-guard.sh
 t0=$(date +%s)
 timeout 300 adb -s $SERIAL wait-for-device
 timeout 300 sh -c "until [ \"\$(adb -s $SERIAL shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')\" = 1 ]; do sleep 3; done" \

@@ -17,7 +17,7 @@ say "start (pid $$)"
 for u in autodex-emu autodex-emu-backend; do systemctl --user is-active --quiet $u && systemctl --user stop $u && say "stopped $u"; done
 free_gb() { df --output=avail -B1G /var/tmp | tail -1 | tr -d ' '; }
 [ "$(free_gb)" -ge 2 ] || { say "only $(free_gb) GB free: not starting"; exit 0; }
-systemctl --user is-active --quiet autodex-thermal || systemd-run --user --unit=autodex-thermal --description="AutoDex temperature guard" /usr/bin/python3 -u "$PWD/ops/thermal_guard.py" >/dev/null
+ops/ensure-guard.sh
 
 # The Rust index driver, built outside the owner's target directories (AGENTS.md section 5).
 [ -x $RETRIEVAL_EVAL ] || (cd core && CARGO_TARGET_DIR=/var/tmp/autodex-claude-bin nice cargo build --locked --release --example retrieval_eval >> ../$L 2>&1)

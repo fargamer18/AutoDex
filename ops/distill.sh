@@ -28,7 +28,7 @@ if [ "$(free_gb)" -lt 3 ]; then
 fi
 [ "$(free_gb)" -ge 2 ] || { say "only $(free_gb) GB free: not starting"; exit 0; }
 
-systemctl --user is-active --quiet autodex-thermal || systemd-run --user --unit=autodex-thermal --description="AutoDex temperature guard" /usr/bin/python3 -u "$PWD/ops/thermal_guard.py" >/dev/null
+ops/ensure-guard.sh
 printf '{"when": "%s", "free_gb": %s, "removed": "%s", "emulator": "%s", "guard": "%s"}\n' "$(date '+%F %T')" "$(free_gb)" "$removed" "$emu" \
     "$(systemctl --user is-active autodex-thermal) (exclusive flock $XDG_RUNTIME_DIR/autodex-thermal.lock)" > artifacts/distill/preflight.json
 
