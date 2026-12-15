@@ -22,7 +22,7 @@ Stages (each saves its outputs and is skipped when they exist, so the run can st
 
     TORCH_HOME=/var/tmp/autodex/torch /var/tmp/autodex/venv/bin/python ml/embed_poc.py all
 """
-import csv, json, os, pathlib, subprocess, sys, time
+import csv, json, os, pathlib, subprocess, sys, tempfile, time
 import numpy as np, torch, torch.nn as nn, torch.nn.functional as F, torchvision
 from PIL import Image
 from sklearn.metrics import roc_auc_score
@@ -33,7 +33,7 @@ from data import MEAN, STD, letterless, load_split
 ROOT = pathlib.Path(__file__).resolve().parents[1]; os.chdir(ROOT)
 FEAT = pathlib.Path("/var/tmp/autodex/features/poc"); DINO_CACHE = pathlib.Path("/var/tmp/autodex/features/dinov2_vits14")
 OUT = pathlib.Path("artifacts/embed_poc"); HEADS = OUT / "heads"; EVAL = OUT / "eval"
-RUST = pathlib.Path(os.environ.get("RETRIEVAL_EVAL", "/tmp/claude-1000/s/562118604782/scratchpad/target/release/examples/retrieval_eval"))
+RUST = pathlib.Path(os.environ.get("RETRIEVAL_EVAL", "core/target/release/examples/retrieval_eval"))  # cargo build --release --example retrieval_eval
 FAR, K, DHASH_MIN = 0.10, 5, 6
 DIMS = (128, 256, 512); COUNTS = (1, 5, 10, 20, 50); SEEDS = (0, 1, 2)
 VIEWS_TRAIN = ((0, 0), (0, 1), (1, 0), (1, 1))  # (detector crop, mirrored); queries and references use (0, 0): the whole photo
@@ -213,7 +213,7 @@ def embedder(cfg):
 
 # ---------- evaluation through the Rust index ----------
 def rust_search(ref_ids, Rv, Qv, k=K, top=5):
-    p = pathlib.Path(f"/tmp/claude-1000/s/562118604782/scratchpad/poc_{os.getpid()}.bin")
+    fd, name = tempfile.mkstemp(suffix=".bin", prefix="embed_poc_"); os.close(fd); p = pathlib.Path(name)
     with p.open("wb") as f:
         f.write(np.array([Rv.shape[1], len(ref_ids)], "<u4").tobytes())
         for i in ref_ids: b = i.encode(); f.write(np.array([len(b)], "<u2").tobytes() + b)
