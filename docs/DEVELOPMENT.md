@@ -117,6 +117,10 @@ files over 1 MB, likely secrets and personal paths, and changes to protected eva
   `android/check-apk.sh`: the APK must stay under its 64 KiB size budget and reference no class R8 removed. The release
   overlay (`RELEASE=1`) is built and checked too.
 
+First runs on GitHub (2026-12-15, `699848e` and `2820c13`, ubuntu-latest): all jobs green. Durations of the first run, cold
+cache: changes 5 s, lint 17 s, android 51 s, rust 3 min 49 s. `main` requires `guard`, `changes`, `lint`, `rust` and `android`
+(a job skipped by its path filter counts as passed).
+
 Run the same locally before a PR: `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings` and
 `cargo test --locked` in the crate you touched, and `android/check-apk.sh` after `android/build.sh`.
 Formatting-only commits are listed in `.git-blame-ignore-revs` (`git config blame.ignoreRevsFile .git-blame-ignore-revs`).
