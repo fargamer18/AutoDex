@@ -5,7 +5,14 @@
 //! catalogue are changed only from the owner's machine (`autodex-server migrate`, `load-catalog`), never on a cold start.
 //! No model weights are deployed. AUTODEX_TEST_DEPLOYMENT=1 enables the colour-based development model, so a test
 //! deployment can exercise identify and claim; its answers mean nothing, claims pay no XP, and responses say so.
-use autodex_server::{Config, app, connect_db, is_test_data, db::{Q, Target}, devmodel::DevModel, routes::router, vision::{Classifier, PlateFinder}};
+use autodex_server::{
+    Config, app, connect_db,
+    db::{Q, Target},
+    devmodel::DevModel,
+    is_test_data,
+    routes::router,
+    vision::{Classifier, PlateFinder},
+};
 use std::env::var;
 use tower::ServiceBuilder;
 use vercel_runtime::{Error, axum::VercelLayer, run};
@@ -19,19 +26,37 @@ async fn main() -> Result<(), Error> {
     // Development catches never mix with real ones: the development model needs a database marked as test data, and
     // a deployment without it refuses such a database (`autodex-server mark-test-data`, owner's machine).
     let marked = is_test_data(&*db.conn().await?).await?;
-    if test && !marked { return Err("refusing to start: AUTODEX_TEST_DEPLOYMENT needs a database marked as test data".into()); }
-    if !test && marked { return Err("refusing to start: this database holds development-model test data; use a fresh one".into()); }
+    if test && !marked {
+        return Err("refusing to start: AUTODEX_TEST_DEPLOYMENT needs a database marked as test data".into());
+    }
+    if !test && marked {
+        return Err("refusing to start: this database holds development-model test data; use a fresh one".into());
+    }
     let (classifier, plates, version) = if test {
-        let ids: Vec<String> = db.conn().await?.list("SELECT id FROM vehicles ORDER BY id", (), |r| r.get(0)).await?;
+        let ids: Vec<String> = db
+            .conn()
+            .await?
+            .list("SELECT id FROM vehicles WHERE source = 'pilot' AND retired_at IS NULL ORDER BY id", (), |r| r.get(0))
+            .await?;
         eprintln!("TEST DEPLOYMENT: development model, answers come from photo colour and mean nothing");
         (Some(Box::new(DevModel::new(ids)) as Box<dyn Classifier>), None, Some("fake-dev".to_string()))
-    } else { bundled()? };
+    } else {
+        bundled()?
+    };
     let cfg = Config { development: test, ..Config::from_env(version)? };
-    if !cfg.require_invite { return Err("refusing to start: set AUTODEX_REQUIRE_INVITE=1".into()); }
-    if cfg.limit_secret.is_none() { return Err("refusing to start: set AUTODEX_LIMIT_SECRET (shared rate limits)".into()); }
-    if cfg.ip_header.is_none() { return Err("refusing to start: set AUTODEX_IP_HEADER=x-real-ip".into()); }
+    if !cfg.require_invite {
+        return Err("refusing to start: set AUTODEX_REQUIRE_INVITE=1".into());
+    }
+    if cfg.limit_secret.is_none() {
+        return Err("refusing to start: set AUTODEX_LIMIT_SECRET (shared rate limits)".into());
+    }
+    if cfg.ip_header.is_none() {
+        return Err("refusing to start: set AUTODEX_IP_HEADER=x-real-ip".into());
+    }
     let mut r = router(app(db, classifier, plates, cfg));
-    if test { r = r.layer(axum::middleware::from_fn(timing)); }
+    if test {
+        r = r.layer(axum::middleware::from_fn(timing));
+    }
     run(ServiceBuilder::new().layer(VercelLayer::new()).service(r)).await
 }
 
@@ -42,9 +67,14 @@ async fn timing(req: axum::extract::Request, next: axum::middleware::Next) -> ax
     let n = SERVED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let t = std::time::Instant::now();
     let mut res = next.run(req).await;
-    let rss_mb = std::fs::read_to_string("/proc/self/statm").ok().and_then(|s| s.split_whitespace().nth(1)?.parse::<u64>().ok()).map_or(0, |p| p * 4096 / 1_048_576);
+    let rss_mb = std::fs::read_to_string("/proc/self/statm")
+        .ok()
+        .and_then(|s| s.split_whitespace().nth(1)?.parse::<u64>().ok())
+        .map_or(0, |p| p * 4096 / 1_048_576);
     let v = format!("app;dur={:.1}, rss;desc=\"{rss_mb}MB\", served;desc=\"{n}\"", t.elapsed().as_secs_f64() * 1e3);
-    if let Ok(h) = v.parse() { res.headers_mut().insert("server-timing", h); }
+    if let Ok(h) = v.parse() {
+        res.headers_mut().insert("server-timing", h);
+    }
     res
 }
 

@@ -1,0 +1,35 @@
+{
+  "method": "GET",
+  "path": "/v1/vehicles?q=patrol&make=Nissan",
+  "response": [
+    {
+      "generation": "Y60",
+      "id": "nissan-patrol-y60",
+      "make": "Nissan",
+      "model": "Patrol",
+      "recognisable": true,
+      "year_from": 1987,
+      "year_to": 1997
+    },
+    {
+      "generation": "Y61",
+      "id": "nissan-patrol-y61",
+      "make": "Nissan",
+      "model": "Patrol",
+      "recognisable": true,
+      "year_from": 1997,
+      "year_to": 2024
+    },
+    {
+      "generation": "Y62",
+      "id": "nissan-patrol-y62",
+      "make": "Nissan",
+      "model": "Patrol",
+      "recognisable": true,
+      "year_from": 2010,
+      "year_to": 2026
+    }
+  ],
+  "route": "/v1/vehicles",
+  "status": 200
+}

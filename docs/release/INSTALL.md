@@ -7,7 +7,7 @@ You need an Android phone with **Android 13 or newer**, and an invitation code f
 ## First install
 
 1. On your phone, open the GitHub page you were invited to, go to **Releases**, and tap **AutoDex-v0.1.0-alpha.apk** to
-   download it. (You need to be signed in to GitHub, because the project is private.)
+   download it. (The repository is public; the release is shared with invited testers only.)
 2. Optional, to check the file is genuine: the release also has `SHA256SUMS.txt`. Its long code must match the file's
    SHA-256, which a "hash checker" or a computer (`sha256sum AutoDex-v0.1.0-alpha.apk`) shows.
 3. Open the downloaded file. Android will say the app is from an unknown source. Tap **Settings**, allow **this browser or

@@ -1,0 +1,128 @@
+# Formatting, lint and regression checks. No secrets are used, and nothing is signed or published here: release APKs
+# are built and signed locally (android/build-release.sh), and the signing key never goes to GitHub.
+#
+#   lint     every push and pull request, about a minute: rustfmt, Python syntax, shell errors, repository guard.
+#   rust     Clippy (warnings are errors) and the test suites of core, server and native, plus a Clippy pass over the
+#            Vercel function staged the way deploy.sh stages it. Includes the API contract and 10,000-vehicle scale tests.
+#   android  builds the APK with the same plain-SDK script as a developer (no Gradle), checks its size budget and that
+#            R8 kept every class the code uses, and runs the host JVM tests of the security policy.
+#
+# Actions minutes: free on a public repository; on a private one each run costs about 8-10 minutes of the monthly
+# allowance, so the heavy jobs only run when their own files change (paths filters below).
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  RUST_VERSION: "1.99.0"
+  CARGO_TERM_COLOR: never
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      rust: ${{ steps.f.outputs.rust }}
+      android: ${{ steps.f.outputs.android }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0, persist-credentials: false}
+      - id: f
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # Manual runs, new branches and unknown bases run everything.
+          if [ "${{ github.event_name }}" = workflow_dispatch ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            echo rust=true >> "$GITHUB_OUTPUT"; echo android=true >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          changed=$(git diff --name-only "$BASE" HEAD)
+          echo "$changed" | grep -qE '^(core|server|native|deploy/vercel|taxonomy|contracts)/|^rustfmt\.toml$|^\.github/workflows/ci\.yml$' && echo rust=true >> "$GITHUB_OUTPUT" || echo rust=false >> "$GITHUB_OUTPUT"
+          echo "$changed" | grep -qE '^android/|^\.github/workflows/ci\.yml$' && echo android=true >> "$GITHUB_OUTPUT" || echo android=false >> "$GITHUB_OUTPUT"
+
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: rustup toolchain install "$RUST_VERSION" --profile minimal -c rustfmt && rustup default "$RUST_VERSION"
+      - name: rustfmt (every crate; one rustfmt.toml at the root)
+        run: |
+          for c in core server native bench/rten bench/ondevice; do (cd "$c" && cargo fmt --check) || exit 1; done
+          rustfmt --check deploy/vercel/api/autodex.rs deploy/vercel/build.rs
+      - name: Python syntax
+        run: PYTHONPYCACHEPREFIX="$RUNNER_TEMP/pyc" python3 -m py_compile $(git ls-files '*.py')
+      - name: shell scripts (errors only)
+        run: git ls-files '*.sh' | xargs shellcheck -S error
+      - name: repository guard (whole tree)
+        run: tools/guard.sh all
+
+  rust:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: rustup toolchain install "$RUST_VERSION" --profile minimal -c clippy && rustup default "$RUST_VERSION"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: rust-${{ env.RUST_VERSION }}-${{ hashFiles('core/Cargo.lock', 'server/Cargo.lock', 'native/Cargo.lock', 'deploy/vercel/Cargo.lock') }}
+          restore-keys: rust-${{ env.RUST_VERSION }}-
+      - name: clippy (warnings are errors)
+        run: for c in core server native; do (cd "$c" && cargo clippy --locked --all-targets -- -D warnings) || exit 1; done
+      - name: tests (unit, API, contract, scale)
+        run: for c in core server native; do (cd "$c" && cargo test --locked) || exit 1; done
+      - name: clippy on the Vercel function (staged like deploy/vercel/deploy.sh)
+        run: |
+          S="$RUNNER_TEMP/vercel"; mkdir -p "$S/api" "$S/server" "$S/core"
+          cp deploy/vercel/Cargo.toml deploy/vercel/build.rs deploy/vercel/Cargo.lock "$S/"; cp deploy/vercel/api/autodex.rs "$S/api/"
+          cp -r server/Cargo.toml server/src "$S/server/"; cp -r core/Cargo.toml core/src "$S/core/"
+          cd "$S" && cargo clippy --locked --all-targets -- -D warnings
+
+  android:
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      KOTLIN_VERSION: "2.5.0"
+      KOTLIN_SHA256: eed3e0c994d7588d27f74e80c5623a97118006d78ed2c5bb756af97903815a27
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0}  # build.sh numbers development builds by commit count
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: "17"}
+      - name: Android build tools and platform (the versions android/build.sh uses)
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;36.1.0" "platforms;android-36" > /dev/null
+          echo "BUILD_TOOLS=$ANDROID_HOME/build-tools/36.1.0" >> "$GITHUB_ENV"
+          echo "ANDROID_JAR=$ANDROID_HOME/platforms/android-36/android.jar" >> "$GITHUB_ENV"
+      - name: Kotlin compiler (checksum-pinned)
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/k.zip" "https://github.com/JetBrains/kotlin/releases/download/v$KOTLIN_VERSION/kotlin-compiler-$KOTLIN_VERSION.zip"
+          echo "$KOTLIN_SHA256  $RUNNER_TEMP/k.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/k.zip" -d "$RUNNER_TEMP" && echo "KOTLIN_HOME=$RUNNER_TEMP/kotlinc" >> "$GITHUB_ENV"
+      - name: host tests (security policy)
+        run: android/test/run.sh
+      - name: build the APK (throwaway development key, generated on the runner)
+        run: android/build.sh
+      - name: APK size budget and missing classes
+        run: android/check-apk.sh | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: release build compiles too (HTTPS only overlay; unsigned key is a throwaway)
+        run: RELEASE=1 android/build.sh && android/check-apk.sh

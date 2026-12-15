@@ -47,3 +47,18 @@ product. Low risk, recorded for completeness.
 - Choose for the plate detector: scratch retrain (approval for training), per-image licence check, or no detector at first.
 - Only after that: `AUTODEX_WEIGHTS_CLEARED=1 deploy/vercel/deploy.sh --prod --model DIR` with the release database
   (docs/DEPLOYMENT.md). The deploy script refuses weights without that confirmation.
+
+## Addendum, later on 2026-12-14
+
+- **Distilled classifier: results in, not promoted** (reports/distillation-comparison-2026-12-14.md). It is the cleanest on
+  rights but 12.6 points below the baseline on test top-1 and turns away nearly half of supported cars. So "accept the
+  distilled classifier for hosting" is no longer the recommended path. The options are now: (A) settle the ImageNet question
+  and host the baseline, or (B) measure hosting DINOv2 ViT-S/14 + our linear probe (88.8% validation top-1; Apache-2.0
+  weights, with the LVD-142M provenance caveat above). Either is an owner decision; nothing is deployed.
+- **Plate detector**: per-image licence audit done (reports/plates-licence-audit-2026-12-14.md): 7,289 of 7,289 photos have a
+  recorded CC BY 2.0 licence, author and source page, kept in `data/plates/ATTRIBUTION.csv`. Recorded, not live-verified
+  (needs a Flickr API key). A from-scratch retrain is prepared (~4.1 h) and waits for approval. The alpha uses manual masking;
+  the existing detector stays undeployed.
+- **Catalogue data**: Wikidata (CC0) for the 5,000-6,000-vehicle catalogue; specs from it link to their item. No photos are
+  imported with the catalogue.
+- `AUTODEX_WEIGHTS_CLEARED=1` stays unset: no model has cleared review.

@@ -75,14 +75,18 @@ The server keeps no photo. Only its 64-bit perceptual hash is stored, for duplic
 plate boxes in its own stored copy.
 
 ### Catalogue and collection
+The catalogue (thousands of vehicles, mostly imported from Wikidata) and recognition (the classes of the loaded model) are
+separate. `recognisable` is true only for vehicles the model can name; clients must label the others ("not recognisable
+yet"). A catalogue-only vehicle can still be chosen in a correction, which a moderator approves.
+
 | Method, path | Answer |
 |---|---|
-| `GET /v1/pokedex?make=` | vehicles with `times_caught`, `first_caught_at`; whole catalogue without `make` (avoid past about 1,000 rows) [pokedex_make] |
-| `GET /v1/pokedex/makes` | per make: `make`, `total`, `caught` [pokedex_makes] |
-| `GET /v1/vehicles?q=` | up to 30 matches, each word matching a word start of "make model generation" [vehicles_search] |
-| `GET /v1/vehicles/{id}` | vehicle, `specs` (each with `source`), `variants`, `rarity` per region, `rarity_basis: "editorial"` [vehicle] |
+| `GET /v1/pokedex?make=&recognisable=1&after=&limit=` | a page of vehicles ordered by make, model, first year: `id`, `make`, `model`, `generation`, `year_from`, `year_to`, `body`, `origin` (country, from Wikidata; nullable), `recognisable`, `times_caught`, `first_caught_at`. `limit` 1-500 (default 200); a full page means ask again with `after` = the last `id`. `make` filters to one manufacturer, `recognisable=1` to cars the model can name. Retired vehicles are left out. 400 for a bad `limit` or unknown `after` [pokedex_make, pokedex_page, pokedex_recognisable] |
+| `GET /v1/pokedex/makes` | per make: `make`, `total`, `recognisable` (how many the model can name), `caught`, `origin` (nullable) [pokedex_makes] |
+| `GET /v1/vehicles?q=&make=` | up to 30 matches, recognisable ones first; each query word must start a word of the make, model, generation or an alias (market names), accents ignored; `make` narrows to one manufacturer. Each: `id`, `make`, `model`, `generation`, `year_from`, `year_to`, `recognisable` [vehicles_search, vehicles_search_make] |
+| `GET /v1/vehicles/{id}` | vehicle with `origin`, `recognisable`, `catalogue_source` (`pilot` or `wikidata`), `wikidata` (item URL, nullable), `retired`, `aliases`, `related` (`id`, `relation`, names), `specs` (each with `source`), `variants`, `rarity` per region, `rarity_basis: "editorial"` [vehicle] |
 | `GET /v1/garage` | claimed sightings, newest first, at most 500 [garage] |
-| `GET /v1/challenges` | `key`, `kind`, `name`, `have`, `total` for every set (to be paged, docs/CATALOGUE.md) [challenges] |
+| `GET /v1/challenges?make=` | `key`, `kind`, `name`, `have`, `total`: without `make`, the sets the user has started (at least one catch); with `make`, every set of that manufacturer [challenges, challenges_make] |
 | `GET /v1/achievements` | `key`, `earned_at` [achievements] |
 
 ### Friends

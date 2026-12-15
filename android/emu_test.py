@@ -225,7 +225,9 @@ def main():
 
     # Ground truth from the backend directly (host account; it never claims, so it cannot block the app's claims).
     host = api("POST", "/v1/auth/register", {"username": f"host{random.randrange(10**8)}", "password": "hostcheckpass123"})["token"]
-    dex = api("GET", "/v1/pokedex", token=host); name = {v["id"]: " ".join(dict.fromkeys([v["make"], v["model"], v["generation"]])) for v in dex}
+    # The recognisable vehicles (the model's classes); the catalogue itself may be thousands long since the Wikidata import.
+    dex = api("GET", "/v1/pokedex?recognisable=1&limit=500", token=host); name = {v["id"]: " ".join(dict.fromkeys(x for x in [v["make"], v["model"], v["generation"]] if x)) for v in dex}
+    makes = api("GET", "/v1/pokedex/makes", token=host); catalogue_total = sum(m["total"] for m in makes)
     st = {}
 
     # Start-up and memory.
@@ -337,7 +339,8 @@ def main():
         check("Me: unique cars", m and int(m[3]) == uniq)
         check("XP shown after each catch is positive for new catches", all(r["xp"] > 0 for r in cl if r["screen"] == "New catch!"))
         tap("Pokédex"); _, n = wait("caught", 10, True)
-        check("Pokédex count", n and n["text"] == f"{uniq} of {len(dex)} caught", n["text"] if n else ""); check("catalogue stays at 24 cars", len(dex) == 24, len(dex))
+        check("Pokédex count", n and n["text"].startswith(f"{uniq} of {catalogue_total} caught"), n["text"] if n else ""); check("recognisable cars stay at 24", len(dex) == 24, len(dex))
+        check("Pokédex says how many can be recognised", n and "24 can be recognised from photos" in n["text"], n["text"] if n else "")
         tap("Garage"); time.sleep(3); g = [x for x in nodes() if x.get("text") == "Details"]
         check("Garage lists the catches", len(g) >= 1, f"{len(g)} visible Details buttons, {len(cl)} catches")
         tap("Goals"); wait("Achievements", 10); check("Goals: First catch achievement", wait("First catch", 5, True)[0])
@@ -348,7 +351,12 @@ def main():
             want = TIERS[(tiers.get("gcc") or tiers.get("global")) - 1] if tiers else None
             if want and r["tier"] != want: bad.append((r["class"], r["tier"], want))
         check("rarity tier on the catch screen matches the backend", not bad, bad or "")
-        tap("Pokédex"); wait("caught", 10, True); tap(scroll_to("● " + name[cl[0]["class"]], True)); _, n = wait(TIERS, 10, True)
+        tap("Pokédex"); wait("caught", 10, True)
+        # With 6,000 vehicles (about 630 makes) the list is far too long to scroll to a make: search, as a user would.
+        car = name[cl[0]["class"]]
+        type_into("Search all cars", car.replace(" ", "%s")); tap("Search")
+        hit = wait(car + "  ", 15, True)[1]  # result row "name  years"; the search box holds the name with single spaces
+        tap(hit) if hit else None; _, n = wait(TIERS, 10, True)
         check("vehicle page lists rarity by region", n, n["text"] if n else "")
         home()
     section("collection", collection)

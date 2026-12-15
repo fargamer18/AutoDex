@@ -19,8 +19,8 @@ the users' privacy, and otherwise stay out of the way. Agents follow the same ru
 
 3. **Pull request** into `main` with `Closes #<issue>`. Fill in the template: what changed, why, which tests ran and where
    (PC, emulator, phone), risks. Move the card to **Review**.
-4. **The project lead reviews and merges.** Nobody pushes to `main` directly, and nobody force-pushes a shared branch.
-   GitHub Free cannot enforce this on a private personal repository, so it is an agreement between us.
+4. **The project lead reviews and merges.** `main` is protected: changes arrive only through pull requests whose `guard` and
+   `ci` checks pass; force-pushes and deletion are refused. Nobody force-pushes a shared branch either.
 5. Keep PRs small: one topic, reviewable in one sitting. Draft PRs are welcome for early feedback.
 
 ## Requirements for a pull request
@@ -31,6 +31,9 @@ the users' privacy, and otherwise stay out of the way. Agents follow the same ru
   (`docs/API.md` + `contracts/` for API changes, `docs/KNOWN-ISSUES.md`, `CHANGELOG.md` for user-visible changes).
 - Measurements say where they were taken and on what. Never present estimates as results.
 - `tools/guard.sh` passes (pre-commit hook: `git config core.hooksPath .githooks`; it also runs on every PR).
+- CI passes (`.github/workflows/ci.yml`): `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and
+  `cargo test --locked` for Rust; `android/test/run.sh`, `android/build.sh` and `android/check-apk.sh` (64 KiB APK budget)
+  for the app. Run the same commands locally first (docs/DEVELOPMENT.md, "Continuous integration").
 
 ## Never commit
 
@@ -54,7 +57,7 @@ Rust and Kotlin, kept light. Short functions, comments that explain why, no abst
 
 ## Licence
 
-No licence has been chosen yet, so all rights are reserved. How contributions will be licensed is an open owner decision
+No licence has been chosen yet, so all rights are reserved, although the repository is public (reading is allowed; reuse is not). How contributions will be licensed is an open owner decision
 (issue in milestone "Friends-only alpha"). Until it is settled, talk to the project lead before starting large changes.
 
 ## Reports from testers

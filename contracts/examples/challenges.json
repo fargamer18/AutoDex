@@ -10,74 +10,11 @@
       "total": 3
     },
     {
-      "have": 0,
-      "key": "challenge:make:Ford",
-      "kind": "make",
-      "name": "Ford",
-      "total": 3
-    },
-    {
-      "have": 0,
-      "key": "challenge:make:Nissan",
-      "kind": "make",
-      "name": "Nissan",
-      "total": 3
-    },
-    {
-      "have": 0,
-      "key": "challenge:make:Porsche",
-      "kind": "make",
-      "name": "Porsche",
-      "total": 4
-    },
-    {
-      "have": 0,
-      "key": "challenge:make:Toyota",
-      "kind": "make",
-      "name": "Toyota",
-      "total": 8
-    },
-    {
       "have": 1,
       "key": "challenge:generation:BMW 3 Series",
       "kind": "generation",
       "name": "BMW 3 Series",
       "total": 3
-    },
-    {
-      "have": 0,
-      "key": "challenge:generation:Ford Mustang",
-      "kind": "generation",
-      "name": "Ford Mustang",
-      "total": 3
-    },
-    {
-      "have": 0,
-      "key": "challenge:generation:Nissan Patrol",
-      "kind": "generation",
-      "name": "Nissan Patrol",
-      "total": 3
-    },
-    {
-      "have": 0,
-      "key": "challenge:generation:Porsche 911",
-      "kind": "generation",
-      "name": "Porsche 911",
-      "total": 4
-    },
-    {
-      "have": 0,
-      "key": "challenge:generation:Toyota Camry",
-      "kind": "generation",
-      "name": "Toyota Camry",
-      "total": 3
-    },
-    {
-      "have": 0,
-      "key": "challenge:generation:Toyota Land Cruiser",
-      "kind": "generation",
-      "name": "Toyota Land Cruiser",
-      "total": 5
     }
   ],
   "route": "/v1/challenges",

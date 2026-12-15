@@ -1,0 +1,3 @@
+# Formatting-only commits, skipped by `git blame` (git config blame.ignoreRevsFile .git-blame-ignore-revs).
+# rustfmt across every crate (rustfmt.toml added)
+c338175388c9e9da63d4a756a4086f9c0db45bc9

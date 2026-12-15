@@ -34,11 +34,20 @@ class Net(nn.Module):
         return torch.cat([s.heat(y), s.ltrb(y)], 1)  # log-odds of a centre; log(distance / stride) to left, top, right, bottom
 
 
-def load(root, split):
+AUDIT = pathlib.Path(__file__).resolve().parents[1] / "data/plates/licence_audit.csv"
+
+
+def load(root, split, audited=False):
+    """Photos with boxes. audited=True keeps only photos that ml/plates_licence_audit.py accepted (and refuses to run without
+    its output), so a from-scratch model is trained on photos whose licence and attribution are on record."""
+    ok = None
+    if audited:
+        if not AUDIT.exists(): raise SystemExit(f"{AUDIT} missing: run ml/plates_licence_audit.py first")
+        ok = {r["image_id"] for r in csv.DictReader(AUDIT.open()) if r["split"] == split and r["status"] in ("recorded", "verified")}
     by = collections.defaultdict(list)
     for r in csv.DictReader((root / f"{split}-plates.csv").open()):
         by[r["ImageID"]].append([float(r[k]) for k in ("XMin", "YMin", "XMax", "YMax")] + [float(r["IsGroupOf"] == "1" or r["IsDepiction"] == "1")])
-    return [(root / "img" / split / f"{i}.jpg", np.array(b, np.float32)) for i, b in by.items() if (root / "img" / split / f"{i}.jpg").exists()]
+    return [(root / "img" / split / f"{i}.jpg", np.array(b, np.float32)) for i, b in by.items() if (root / "img" / split / f"{i}.jpg").exists() and (ok is None or i in ok)]
 
 
 def letterbox(im):
@@ -123,10 +132,11 @@ def score(rs, th):
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("cmd", choices=["train", "eval", "export"]); ap.add_argument("--data", default="/var/tmp/autodex/oi")
-    ap.add_argument("--name", default="plates"); ap.add_argument("--epochs", type=int, default=30); ap.add_argument("--bs", type=int, default=24); ap.add_argument("--lr", type=float, default=2e-3); a = ap.parse_args()
+    ap.add_argument("--name", default="plates"); ap.add_argument("--epochs", type=int, default=30); ap.add_argument("--bs", type=int, default=24); ap.add_argument("--lr", type=float, default=2e-3)
+    ap.add_argument("--scratch", action="store_true", help="random initialisation (no ImageNet weights) and audited photos only"); a = ap.parse_args()
     root = pathlib.Path(a.data); out = pathlib.Path("artifacts") / a.name; out.mkdir(parents=True, exist_ok=True); dev = "cuda" if torch.cuda.is_available() else "cpu"; last = out / "last.pt"
     if a.cmd == "train":
-        torch.manual_seed(0); tr = load(root, "train"); va = load(root, "validation")[:300]; print("train", len(tr), "val subset", len(va), flush=True); m = Net().to(dev)
+        torch.manual_seed(0); tr = load(root, "train", a.scratch); va = load(root, "validation", a.scratch)[:300]; print("train", len(tr), "val subset", len(va), "scratch" if a.scratch else "ImageNet start", flush=True); m = Net(pretrained=not a.scratch).to(dev)
         dl = torch.utils.data.DataLoader(Data(tr, True), a.bs, shuffle=True, num_workers=8, drop_last=True, persistent_workers=True, pin_memory=True)
         opt = torch.optim.AdamW(m.parameters(), a.lr, weight_decay=.02); sch = torch.optim.lr_scheduler.OneCycleLR(opt, a.lr, a.epochs * len(dl), pct_start=.1); sc = torch.amp.GradScaler(dev); ep0 = 0
         if last.exists(): c = torch.load(last, map_location=dev, weights_only=True); m.load_state_dict(c["m"]); opt.load_state_dict(c["o"]); sch.load_state_dict(c["s"]); sc.load_state_dict(c["g"]); ep0 = c["ep"]; print("resumed at", ep0)

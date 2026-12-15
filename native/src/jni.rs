@@ -12,8 +12,16 @@
 //! Inputs are bounded before allocating (4 photos of at most 8 MB, decode limits in autodex-core), so allocation failure
 //! needs the device to be out of memory already.
 use crate::{ABI, Engine, MAX_PHOTOS, photo_fits};
-use std::{collections::HashMap, ffi::{CStr, CString, c_char, c_void}, panic::{AssertUnwindSafe, catch_unwind}, path::Path,
-    sync::{Arc, Mutex, MutexGuard, OnceLock, atomic::{AtomicI64, Ordering}}};
+use std::{
+    collections::HashMap,
+    ffi::{CStr, CString, c_char, c_void},
+    panic::{AssertUnwindSafe, catch_unwind},
+    path::Path,
+    sync::{
+        Arc, Mutex, MutexGuard, OnceLock,
+        atomic::{AtomicI64, Ordering},
+    },
+};
 
 type JObject = *mut c_void;
 type Raw = *mut *const *const c_void;
@@ -37,62 +45,111 @@ type R<T> = Result<T, String>;
 
 impl Env {
     /// The function in table slot `i`, as type `F`.
-    unsafe fn f<F: Copy>(&self, i: usize) -> F { unsafe { std::mem::transmute_copy::<*const c_void, F>(&*(*self.0).add(i)) } }
+    unsafe fn f<F: Copy>(&self, i: usize) -> F {
+        unsafe { std::mem::transmute_copy::<*const c_void, F>(&*(*self.0).add(i)) }
+    }
 
-    fn pending(&self) -> bool { unsafe { self.f::<extern "system" fn(Raw) -> u8>(EXCEPTION_CHECK)(self.0) != 0 } }
-    fn delete(&self, o: JObject) { if !o.is_null() { unsafe { self.f::<extern "system" fn(Raw, JObject)>(DELETE_LOCAL_REF)(self.0, o) } } }
+    fn pending(&self) -> bool {
+        unsafe { self.f::<extern "system" fn(Raw) -> u8>(EXCEPTION_CHECK)(self.0) != 0 }
+    }
+    fn delete(&self, o: JObject) {
+        if !o.is_null() {
+            unsafe { self.f::<extern "system" fn(Raw, JObject)>(DELETE_LOCAL_REF)(self.0, o) }
+        }
+    }
 
     fn throw(&self, msg: &str) {
-        if self.pending() { return; }
+        if self.pending() {
+            return;
+        }
         unsafe {
-            let cls = self.f::<extern "system" fn(Raw, *const c_char) -> JObject>(FIND_CLASS)(self.0, c"java/lang/IllegalStateException".as_ptr());
-            if cls.is_null() { return; }
+            let cls = self.f::<extern "system" fn(Raw, *const c_char) -> JObject>(FIND_CLASS)(
+                self.0,
+                c"java/lang/IllegalStateException".as_ptr(),
+            );
+            if cls.is_null() {
+                return;
+            }
             // Modified UTF-8 and C strings: keep it to ASCII without NULs.
-            let m = CString::new(msg.chars().map(|c| if c.is_ascii() && c != '\0' { c } else { '?' }).collect::<String>()).unwrap_or_default();
+            let m =
+                CString::new(msg.chars().map(|c| if c.is_ascii() && c != '\0' { c } else { '?' }).collect::<String>())
+                    .unwrap_or_default();
             self.f::<extern "system" fn(Raw, JObject, *const c_char) -> i32>(THROW_NEW)(self.0, cls, m.as_ptr());
             self.delete(cls);
         }
     }
 
     fn string(&self, s: JObject) -> R<String> {
-        if s.is_null() { return Err("null string".into()); }
+        if s.is_null() {
+            return Err("null string".into());
+        }
         unsafe {
-            let p = self.f::<extern "system" fn(Raw, JObject, *mut u8) -> *const c_char>(GET_STRING_UTF_CHARS)(self.0, s, std::ptr::null_mut());
-            if p.is_null() { return Err("out of memory".into()); }
-            let out = CStr::from_ptr(p).to_str().map(str::to_owned).map_err(|_| "string is not plain UTF-8".to_string());
+            let p = self.f::<extern "system" fn(Raw, JObject, *mut u8) -> *const c_char>(GET_STRING_UTF_CHARS)(
+                self.0,
+                s,
+                std::ptr::null_mut(),
+            );
+            if p.is_null() {
+                return Err("out of memory".into());
+            }
+            let out =
+                CStr::from_ptr(p).to_str().map(str::to_owned).map_err(|_| "string is not plain UTF-8".to_string());
             self.f::<extern "system" fn(Raw, JObject, *const c_char)>(RELEASE_STRING_UTF_CHARS)(self.0, s, p);
             out
         }
     }
 
     fn len(&self, a: JObject) -> R<usize> {
-        if a.is_null() { return Err("null array".into()); }
+        if a.is_null() {
+            return Err("null array".into());
+        }
         Ok(unsafe { self.f::<extern "system" fn(Raw, JObject) -> i32>(GET_ARRAY_LENGTH)(self.0, a) }.max(0) as usize)
     }
 
     fn bytes(&self, a: JObject) -> R<Vec<u8>> {
         let n = self.len(a)?;
-        if !photo_fits(n) { return Err("photo is empty or larger than 8 MB".into()); }
+        if !photo_fits(n) {
+            return Err("photo is empty or larger than 8 MB".into());
+        }
         let mut b = vec![0u8; n];
-        unsafe { self.f::<extern "system" fn(Raw, JObject, i32, i32, *mut u8)>(GET_BYTE_ARRAY_REGION)(self.0, a, 0, n as i32, b.as_mut_ptr()) };
-        if self.pending() { return Err("could not read photo".into()); }
+        unsafe {
+            self.f::<extern "system" fn(Raw, JObject, i32, i32, *mut u8)>(GET_BYTE_ARRAY_REGION)(
+                self.0,
+                a,
+                0,
+                n as i32,
+                b.as_mut_ptr(),
+            )
+        };
+        if self.pending() {
+            return Err("could not read photo".into());
+        }
         Ok(b)
     }
 
     fn photos(&self, arr: JObject) -> R<Vec<Vec<u8>>> {
         let n = self.len(arr)?;
-        if n == 0 || n > MAX_PHOTOS { return Err("give 1 to 4 photos".into()); }
-        (0..n).map(|i| {
-            let a = unsafe { self.f::<extern "system" fn(Raw, JObject, i32) -> JObject>(GET_OBJECT_ARRAY_ELEMENT)(self.0, arr, i as i32) };
-            let b = self.bytes(a);
-            self.delete(a);
-            b
-        }).collect()
+        if n == 0 || n > MAX_PHOTOS {
+            return Err("give 1 to 4 photos".into());
+        }
+        (0..n)
+            .map(|i| {
+                let a = unsafe {
+                    self.f::<extern "system" fn(Raw, JObject, i32) -> JObject>(GET_OBJECT_ARRAY_ELEMENT)(
+                        self.0, arr, i as i32,
+                    )
+                };
+                let b = self.bytes(a);
+                self.delete(a);
+                b
+            })
+            .collect()
     }
 
     fn new_string(&self, s: &str) -> R<JObject> {
         let c = CString::new(s).map_err(|_| "NUL in result")?;
-        let o = unsafe { self.f::<extern "system" fn(Raw, *const c_char) -> JObject>(NEW_STRING_UTF)(self.0, c.as_ptr()) };
+        let o =
+            unsafe { self.f::<extern "system" fn(Raw, *const c_char) -> JObject>(NEW_STRING_UTF)(self.0, c.as_ptr()) };
         if o.is_null() { Err("out of memory".into()) } else { Ok(o) }
     }
 }
@@ -108,13 +165,21 @@ fn engines() -> MutexGuard<'static, HashMap<i64, Arc<Engine>>> {
 fn guard<T>(env: &Env, fallback: T, f: impl FnOnce() -> R<T>) -> T {
     match catch_unwind(AssertUnwindSafe(f)) {
         Ok(Ok(v)) => v,
-        Ok(Err(m)) => { env.throw(&m); fallback }
-        Err(_) => { env.throw("native code panicked"); fallback }
+        Ok(Err(m)) => {
+            env.throw(&m);
+            fallback
+        }
+        Err(_) => {
+            env.throw("native code panicked");
+            fallback
+        }
     }
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_app_autodex_Native_abi(_env: Env, _cls: JObject) -> i32 { ABI }
+pub extern "system" fn Java_app_autodex_Native_abi(_env: Env, _cls: JObject) -> i32 {
+    ABI
+}
 
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_app_autodex_Native_open(env: Env, _cls: JObject, dir: JObject, threads: i32) -> i64 {
@@ -127,7 +192,12 @@ pub extern "system" fn Java_app_autodex_Native_open(env: Env, _cls: JObject, dir
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_app_autodex_Native_identify(env: Env, _cls: JObject, handle: i64, photos: JObject) -> JObject {
+pub extern "system" fn Java_app_autodex_Native_identify(
+    env: Env,
+    _cls: JObject,
+    handle: i64,
+    photos: JObject,
+) -> JObject {
     guard(&env, std::ptr::null_mut(), || {
         let e = engines().get(&handle).cloned().ok_or("engine is closed")?; // the lock is released here, before inference
         env.new_string(&e.identify(&env.photos(photos)?)?)

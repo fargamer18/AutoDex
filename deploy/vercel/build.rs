@@ -4,6 +4,10 @@ fn main() {
     println!("cargo::rustc-check-cfg=cfg(bundled_plates)");
     println!("cargo::rerun-if-changed=model");
     let has = |f: &str| std::path::Path::new("model").join(f).exists();
-    if has("model.onnx") && has("labels.json") { println!("cargo::rustc-cfg=bundled_model"); }
-    if has("plates.onnx") && has("plates.json") { println!("cargo::rustc-cfg=bundled_plates"); }
+    if has("model.onnx") && has("labels.json") {
+        println!("cargo::rustc-cfg=bundled_model");
+    }
+    if has("plates.onnx") && has("plates.json") {
+        println!("cargo::rustc-cfg=bundled_plates");
+    }
 }

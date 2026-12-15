@@ -1,0 +1,21 @@
+{
+  "method": "GET",
+  "path": "/v1/pokedex?recognisable=1&limit=1",
+  "response": [
+    {
+      "body": "sedan",
+      "first_caught_at": 1797234867,
+      "generation": "E30",
+      "id": "bmw-3-series-e30",
+      "make": "BMW",
+      "model": "3 Series",
+      "origin": null,
+      "recognisable": true,
+      "times_caught": 1,
+      "year_from": 1982,
+      "year_to": 1994
+    }
+  ],
+  "route": "/v1/pokedex",
+  "status": 200
+}

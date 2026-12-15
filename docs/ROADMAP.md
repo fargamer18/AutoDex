@@ -8,7 +8,9 @@ board **AutoDex Development**, in the milestone of the same name. Owner decision
 Pilot of 24 cars end to end: Commons collection with licence audit, leak-free splits, training (87.7% test top-1), FP16
 export, Rust server with auth and server-side game rules, Android app (42/42 emulator checks on build 0.1.19), plate covering,
 security audit and hardening, invitation codes, reproducible signed release build (draft). Phase 2: teacher probe, hard
-negatives and a sealed fresh set collected, emulator test target, distillation started.
+negatives and a sealed fresh set collected, emulator test target. 2026-12-14: distillation finished and not promoted
+(75.2% vs 87.7% test top-1); Vercel + Turso test backend live; Wikidata catalogue import with paging, term search and
+"not recognisable yet" labels; frozen-feature retrieval study; plate photo licence audit.
 
 ## Milestones
 
@@ -16,8 +18,8 @@ negatives and a sealed fresh set collected, emulator test target, distillation s
 |---|---|---|---|---|
 | 1 | **Friends-only alpha** | all | the three of us and a few friends use the release APK against a hosted server | hosting decision, release tests, key backup |
 | 2 | **Vercel and Turso deployment** | Backend | serverless target working beside the standalone server, measured | owner approval, free accounts |
-| 3 | **5,000-6,000-car catalogue** | Backend (+ AI) | browseable catalogue with stable ids, paging, caching | approval to import |
-| 4 | **Embedding-based recognition** | AI & Systems | retrieval head judged against softmax on accuracy and rejection | distillation result, approval |
+| 3 | **5,000-6,000-car catalogue** | Backend (+ AI) | browseable catalogue with stable ids, paging, caching | approved 2026-12-14; import, API and app done, Turso load pending |
+| 4 | **Embedding-based recognition** | AI & Systems | retrieval head judged against softmax on accuracy and rejection | frozen retrieval measured (76% val); learned projection needs approval |
 | 5 | **Offline Android inference** | Android (+ AI) | `libautodex.so` in the app, offline preview, server verification for XP | NDK, weight rights for shipping a model |
 | 6 | **Privacy and security improvements** | all | close the open items of the risk register | |
 | 7 | **Real-world recognition evaluation** | AI & Systems | street-photo test set and its first results | own photos |
@@ -26,7 +28,7 @@ negatives and a sealed fresh set collected, emulator test target, distillation s
 ## Track plans
 
 ### Lead / AI & Systems (project owner)
-Short term: resume and finish the distillation run and its report; owner decisions (hosting, licence, weights, key backup);
+Short term: owner decisions on model hosting (baseline vs DINOv2-S probe), plate scratch retrain, learned-projection study; (hosting, licence, weights, key backup);
 phone benchmarks on the Galaxy A55; street-photo collection rules. Then: hierarchy back-off answer, second-angle prompt,
 hard-negative training experiment (needs approval), embedding head prototype on the pilot classes, 24 -> 500 class data plan.
 Long term: retrieval over thousands of vehicles, measured rarity from sighting counts, learned near-duplicate detection.

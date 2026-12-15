@@ -1,0 +1,34 @@
+{
+  "method": "GET",
+  "path": "/v1/pokedex?limit=2&after=ferrari-458",
+  "response": [
+    {
+      "body": "coupe",
+      "first_caught_at": null,
+      "generation": "I",
+      "id": "ford-mustang-i",
+      "make": "Ford",
+      "model": "Mustang",
+      "origin": null,
+      "recognisable": true,
+      "times_caught": 0,
+      "year_from": 1964,
+      "year_to": 1973
+    },
+    {
+      "body": "coupe",
+      "first_caught_at": null,
+      "generation": "V",
+      "id": "ford-mustang-v",
+      "make": "Ford",
+      "model": "Mustang",
+      "origin": null,
+      "recognisable": true,
+      "times_caught": 0,
+      "year_from": 2004,
+      "year_to": 2014
+    }
+  ],
+  "route": "/v1/pokedex",
+  "status": 200
+}

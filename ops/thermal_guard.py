@@ -12,12 +12,12 @@ break falls due during another task, it waits until training is running again.
 """
 import fcntl, json, os, pathlib, subprocess, sys, time
 
-UNITS = ("autodex-pilot", "autodex-phase2", "autodex-hardneg", "autodex-teacher", "autodex-fresh", "autodex-distill"); ROOT = pathlib.Path(__file__).resolve().parents[1]; LOG = ROOT / "ops/logs/thermal.log"; OUT = ROOT / "ops/thermal.json"
+UNITS = ("autodex-pilot", "autodex-phase2", "autodex-hardneg", "autodex-teacher", "autodex-fresh", "autodex-distill", "autodex-plates-scratch"); ROOT = pathlib.Path(__file__).resolve().parents[1]; LOG = ROOT / "ops/logs/thermal.log"; OUT = ROOT / "ops/thermal.json"
 STEPS = [None, 1200, 800, 500, 300]  # CPU quota in percent of one core; None = no limit
 HOT = {"cpu": 88, "gpu": 80}; CRITICAL = {"cpu": 95, "gpu": 87}; COOL = {"cpu": 78, "gpu": 70}
 MAX_FREEZE = 600
 EVERY, BREAK = 3600, 720
-BREAKABLE = ("ml/train.py", "ml/teacher_probe.py")  # a break needs a training run (3- to 4-hour limits) and nothing with a short time limit
+BREAKABLE = ("ml/train.py", "ml/teacher_probe.py", "ml/plates.py train")  # a break needs a training run (3- to 4-hour limits) and nothing with a short time limit
 NOT_BREAKABLE = ("evaluate.py", "select_model", "package_model", "formats.py", "report.py", "bench/", "parity.py", "export.py",
                  "collect_commons", "fetch_plates", "prepare.py", "plates.py", "phase2_analysis")
 

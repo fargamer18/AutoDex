@@ -10,7 +10,9 @@ An Android app for spotting real cars: photograph a car, the server identifies t
 trained ourselves, and the user collects it in a Pokédex with XP, rarity, achievements and friends. No paid AI APIs, ads,
 analytics, subscriptions or paywalls.
 
-**Status (2026-12-14): experimental private alpha.** 24 car models (the pilot). Recognition runs on our Rust server. The
+**Status (2026-12-14): experimental private alpha.** The model recognises 24 car models (the pilot). The catalogue that
+users browse, search and correct to is far larger (CATALOGUE_COUNT vehicles imported from Wikidata, `taxonomy/catalogue/`);
+those extra vehicles are **browse-only** and labelled "not recognisable yet". Recognition runs on our Rust server. The
 release APK is a draft that has not been given to testers. A test backend runs on Vercel + Turso with the development model
 (no real recognition, nobody invited): `docs/DEPLOYMENT.md`. See `docs/KNOWN-ISSUES.md`.
 
@@ -51,7 +53,7 @@ Cross-track rules: `contracts/` (the API contract) changes only with the agreeme
 | `contracts/examples/` | Recorded request/response examples: the API contract, checked by `server/tests/contract.rs` | JSON |
 | `dev/` | Development without private assets: fake-model server, seed script, mock API server | sh, Python |
 | `ml/` | Data collection, preparation, leak checks, training, distillation, evaluation, export | Python |
-| `taxonomy/` | The catalogue (vehicles, specs, variants, rarity) and the unsupported-car split definitions | CSV |
+| `taxonomy/` | The recognised pilot list (`vehicles.csv`, specs, variants, rarity), the unsupported-car split definitions, and `catalogue/`: the browse-only Wikidata import (`wikidata_import.py` builds it) | CSV, Python |
 | `baselines/` | Frozen baseline results (`pilot-v1`). **Protected** | JSON |
 | `bench/` | Benchmarks (runtimes, end-to-end, load) | Python, sh |
 | `ops/` | Owner's unattended jobs (systemd), thermal guard, publication sync | sh, Python |
@@ -77,12 +79,15 @@ APKs, keystores, `.env` files.
 | Deployment (standalone, Vercel + Turso) | `docs/DEPLOYMENT.md` |
 | Catalogue growth to 5,000-6,000 cars | `docs/CATALOGUE.md` |
 | What is broken or unfinished | `docs/KNOWN-ISSUES.md` |
+| Street-photo test and phone benchmarks (protocol fixed before data) | `docs/REAL-WORLD-TESTING.md` |
+| Why the public history starts at a snapshot; repository visibility | `docs/HISTORY.md` |
 | Plans by track | `docs/ROADMAP.md` |
 | Measured results | `reports/README.md` (index) |
 
 ## 5. Build and test
 
-    cd server && cargo test --locked          # 9 unit + 27 API + 1 contract test; no model or data needed
+    cd server && cargo test --locked          # 11 unit + 30 API + 1 contract test; no model or data needed
+    cd server && cargo test --release --test scale -- --ignored --nocapture   # 10,000-vehicle timings (on demand)
     cd core && cargo test --locked
     cd native && cargo test --locked          # model-dependent checks skip without AUTODEX_TEST_MODEL
     android/test/run.sh                       # app security policy tests on a host JVM (needs kotlinc, KOTLIN_HOME)
@@ -111,6 +116,16 @@ Build hygiene: Rust builds stay `--locked`. If you are on the owner's machine, u
   contract`), update `docs/API.md`, and label the PR `contract-change`. The Android track must agree.
 - Model format for deployment is FP16 ONNX run by RTen. INT8 was measured and rejected (reports/benchmarks.md).
 
+### Catalogue and recognition (docs/CATALOGUE.md, decisions 30-33)
+- Catalogue size and recognition are different numbers. A vehicle is recognisable only if the loaded model's class list
+  names it; never store or hard-code that flag, never show a catalogue-only vehicle as recognisable, and never let the
+  development model name anything outside `source = 'pilot'`.
+- Imported data comes only from Wikidata (CC0) through `taxonomy/wikidata_import.py`. Never type in or invent a vehicle,
+  year or spec; a missing value stays empty. Every spec row has a source URL.
+- Vehicle ids are stable forever. The loader never deletes: removed vehicles are retired.
+- Queries must not read the whole catalogue per request (Turso bills rows read): use `vehicle_terms` for search, `sort_key`
+  keyset paging for lists, `catalogue_makes` for per-make totals. Run the scale test when you touch these queries.
+
 ### Security and privacy (full list: `docs/SECURITY.md`)
 - Never move a game or security rule (XP, rarity, duplicates, claims, limits) into the app.
 - Never store photos, GPS, EXIF, device identifiers or email on the server. Never log image data or tokens.
@@ -138,13 +153,16 @@ Build hygiene: Rust builds stay `--locked`. If you are on the owner's machine, u
 Any change that could affect these needs a before/after measurement in the PR, labelled with where it was measured.
 
 ## 7. Prohibited without the owner's explicit approval
-- Starting any training run, data crawl or large download; expanding beyond 24 recognised classes.
+- Starting any training run, data crawl or large download; expanding beyond 24 recognised classes. (The Wikidata catalogue
+  import is approved; re-running its `fetch` stage is a crawl: ask first, `build` is offline and fine.)
 - Adding runtime dependencies, Gradle, Android libraries, paid services, or any infrastructure that needs an account.
 - Changing protected files (`baselines/`, `taxonomy/pilot_unknown.csv`, `fresh_unknown.csv`, `pilot_other.csv`,
   `pilot_hardneg.csv`), the release key, the application id, or the licence position.
 - Committing weights, datasets, photos, databases, APKs, keys, tokens, passwords or `.env` files.
 - Pushing to `main`, force-pushing anywhere, rewriting published history, or changing repository settings or access.
-- Deploying anything reachable from the internet.
+- Deploying anything reachable from the internet, loading a catalogue into a Turso database, or creating or activating
+  invitation codes.
+- Setting `AUTODEX_WEIGHTS_CLEARED=1`, deploying any model, or deploying the plate detector.
 
 ## 8. How to take and complete a task
 
@@ -162,6 +180,15 @@ Any change that could affect these needs a before/after measurement in the PR, l
    move the card to **Review**. The project lead reviews and merges. Address review comments with new commits; do not
    force-push a branch someone else has pulled.
 7. If you are blocked, say why on the issue and move it to **Blocked**. Do not work around a blocker that is an owner decision.
+
+### Working without the owner's private assets
+Contributors do not get model weights, datasets, the release key or database credentials. Everything in sections 5 and 6
+works without them: `dev/run-server.sh` (fake model), `dev/seed.py`, `dev/mock_server.py`, the host tests, the contract
+test and the scale test. `android/emu_test.py` needs the owner's pilot photos: on your machine run the app against
+`dev/run-server.sh` by hand, and say in the PR which flows you exercised and where (emulator or phone).
+Tasks are not assigned until the owner adds collaborators; pick only unassigned issues in **Ready** once you are added.
+Every contribution lands through a pull request; nobody rewrites another person's commits (no force-push, no squashing
+someone else's branch without their agreement).
 
 ### For agents specifically
 - Stay inside the issue's scope. If you find something else, note it in the PR or open an issue; do not fix it silently.

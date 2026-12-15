@@ -44,6 +44,8 @@
 25. **Three tracks, one integrator** (2026-12-14): Lead / AI & Systems, Backend & Infrastructure, Android & Product Design.
     Branches and pull requests for everyone; the project lead merges. GitHub Free cannot protect `main` on a private personal
     repository, so the rules are agreements backed by a pre-commit hook and a pull-request check (`tools/guard.sh`).
+    *Correction 2026-12-15:* the repository has been public since it was created, so protection is available; switching it
+    on is an owner decision (docs/HISTORY.md).
 26. **Two repositories for the owner** (2026-12-13/14): development history stays private (it carries a personal address);
     GitHub gets a sanitized snapshot plus normal commits. `ops/publish.sh` moves files both ways and refuses whenever a file
     changed on both sides since the last sync, so contributors' commits are never overwritten and nothing is force-pushed.
@@ -57,6 +59,27 @@
     `server/` and `core/` and refuses anything that is not source, so weights, data and keys cannot reach the platform. The
     function refuses to start without invitations, shared rate limits, the platform address header and the expected schema.
 
+29. **Distilled student not promoted** (2026-12-14, reports/distillation-comparison-2026-12-14.md): the DINOv2-taught
+    random-start MobileNetV3-L reaches 75.2% test top-1 against 87.7% for the ImageNet-start baseline, turns away 46.9% of
+    supported cars and is badly calibrated (ECE 13%). The baseline stays the reference; the real-model deployment is not
+    prepared with the student.
+30. **Catalogue and recognition are separate numbers** (2026-12-14, owner approved 5,000-6,000 vehicles): the catalogue is
+    imported from Wikidata (CC0) by `taxonomy/wikidata_import.py` into `taxonomy/catalogue/`; `vehicles.source` says
+    `pilot` or `wikidata`. Whether a vehicle is recognisable is never stored: it is the loaded model's class list, so the
+    flag cannot drift from the model. The development model only names `pilot` vehicles.
+31. **Search through a term table, paging by key** (2026-12-14): `vehicle_terms(term, vehicle_id)` with prefix ranges on the
+    primary key, and `sort_key` keyset pages, because Turso bills rows read: a `LIKE` scan would read the whole catalogue on
+    every keystroke, `OFFSET` paging would read every skipped row. Per-make totals live in `catalogue_makes`, kept by the
+    loader.
+32. **Retire, never delete** catalogue rows (2026-12-14): garages refer to them. Retired rows leave lists, search and
+    corrections.
+33. **Challenges list started sets** (2026-12-14): `/v1/challenges` returns the sets the user has a catch in, or every set
+    of one make with `?make=`. A full list is thousands of sets at catalogue scale.
+34. **Plates: manual masking for the alpha** (2026-12-14): the ImageNet-start detector is not deployed; a from-scratch
+    detector on licence-audited photos is prepared (reports/plates-licence-audit-2026-12-14.md) and waits for approval.
+35. **Frozen-feature retrieval is not the scaling answer by itself** (2026-12-14, reports/embedding-study.md): 76% val top-1
+    with all references, 62.5% with 20 per car. The next embedding step is a learned projection, which needs approval.
+
 ## Alternatives considered and rejected
 
 | Decision | Alternative | Why rejected |
@@ -65,6 +88,9 @@
 | RTen on the server (2) | NCNN, ONNX Runtime | NCNN is 3-4x faster on x86 but C++ in the upload path; RTen's ~10 ms is below decode cost. Revisit on ARM64 numbers |
 | FP16 deployment (12) | INT8 | 8 points worse after the activation fix and no faster without VNNI |
 | Top-probability rejection (7) | embedding distances, Mahalanobis, product rules | worse or no better on test (phase2 §6) |
+| Term table search (31) | `LIKE` scans, FTS5 | a scan reads every row (billed on Turso); FTS5 availability on Turso unverified |
+| Recognisable flag from the model (30) | a stored column | could drift from the deployed model |
+| Wikidata catalogue (30) | scraping manufacturer sites or car databases | terms unclear or restrictive; Wikidata is CC0 |
 | Server keeps no photos (4) | store photos for moderation or training | privacy, storage and moderation cost; poisoning risk |
 | rusqlite, one connection (5) | SQLx with a pool | more code and memory; no measured lock waits at pilot scale |
 | In-process rate limits (6) | Redis or another shared store | one process; serverless would change this (DEPLOYMENT.md §3) |

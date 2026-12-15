@@ -9,7 +9,7 @@ host tests, named in SKIP lines (server/tests/api.rs, server/src/*.rs, android/t
 Measurements are EMULATOR measurements, never ARM64 or Galaxy A55 figures."""
 import csv, json, pathlib, re, sqlite3, subprocess, sys, time, urllib.error, uuid
 import emu_test as E
-from emu_test import api, check, skip, tap, wait, find, sh, set_field, set_password, type_into, scroll_to, section, out, PKG, DB, ROOT
+from emu_test import api, check, skip, tap, wait, find, sh, set_field, set_password, type_into, scroll_to, section, out, nodes, PKG, DB, ROOT
 
 out["suite"] = "hardening"
 PW = "correct horse battery"
@@ -18,6 +18,13 @@ PW = "correct horse battery"
 def status(method, path, body=None, token=None):
     try: api(method, path, body, token); return 200
     except urllib.error.HTTPError as e: return e.code
+
+
+def app_sh(cmd, timeout=60):
+    """A shell command inside the app's data directory. The app is not debuggable (hardening), so `run-as` is refused;
+    the AOSP emulator image allows su. Files created are handed back to the app's user and SELinux context."""
+    d = f"/data/data/{PKG}"
+    return sh("shell", f"su 0 sh -c 'cd {d} && {cmd}; u=$(stat -c %u {d}); chown -R $u:$u {d}/files 2>/dev/null; restorecon -R {d}/files 2>/dev/null; true'", timeout=timeout, check=False)
 
 
 def db(sql, *p):
@@ -73,7 +80,9 @@ def main():
                 except urllib.error.HTTPError as e: paid.append(f"http {e.code}")
         nums = [x for x in paid if isinstance(x, int)]
         check("fix 3: at most 3 paid catches of one car a day", sum(1 for x in nums[1:] if x > 0) <= 2, paid) if len(nums) >= 4 else skip("fix 3", f"only {len(nums)} claims of one car recognised: {paid}")
-        alt = next((a for p in sum(by.values(), [])[:40] for s, a in [identify(t, [p], None)] if s == 200 and a["known"] and len(a["predictions"]) > 1), None)
+        # Photos not claimed above: claiming the same photo twice is (rightly) refused as a duplicate.
+        fresh = [p for p in sum(by.values(), []) if p not in by[cls][:6]][:40]
+        alt = next((a for p in fresh for s, a in [identify(t, [p], None)] if s == 200 and a["known"] and len(a["predictions"]) > 1), None)
         skip("fix 2", "no test photo with an alternative") if not alt else None
         if alt:
             v = api("POST", f"/v1/sightings/{alt['sighting_id']}/claim", {"vehicle_id": alt["predictions"][1]["vehicle_id"]}, t)
@@ -102,10 +111,12 @@ def main():
     def app_fixes():
         # Sign up in the app (the region picker shows on Spot until the account has one).
         sh("shell", "pm", "clear", PKG); sh("shell", "am", "start", "-W", "-n", f"{PKG}/.MainActivity")
-        wait("Create account", 20); set_field(1, u + "a"); set_password(PW); tap("Create account")
-        check("app: sign up", wait("Spot a car", 20)[0])
+        wait("Create account", 20); set_field(1, u + "a"); set_password(PW.replace(" ", "%s")); tap("Create account")  # adb input text: %s is a space
+        ok = wait("Spot a car", 20)[0]
+        check("app: sign up", ok, "" if ok else " | ".join(n.get("text") for n in nodes() if n.get("text"))[:300])
+        if not ok: sh("shell", "screencap", "-p", "/sdcard/signup.png", check=False); sh("pull", "/sdcard/signup.png", str(ROOT / "artifacts/emulator/hardening-signup-failure.png"), check=False)
         # Token at rest: no 64-hex token in the preferences file, only the encrypted blob.
-        prefs = sh("shell", "run-as", PKG, "cat", "shared_prefs/autodex.xml", check=False)
+        prefs = app_sh("cat shared_prefs/autodex.xml")
         check("token is encrypted at rest", "token.enc" in prefs and not re.search(r">[0-9a-f]{64}<", prefs), prefs[:200])
         flags = sh("shell", "dumpsys", "package", PKG)
         check("backup disabled (no ALLOW_BACKUP flag)", "ALLOW_BACKUP" not in re.search(r"flags=\[([^\]]*)\]", flags)[1], "")
@@ -117,7 +128,10 @@ def main():
         skip("fix 13 (server address parsing)", "host test: android/test/PolicyTest.kt")
         skip("fix 14 (4 MB response limit)", "needs a hostile server; code review only (Net.bounded)")
         # Pokédex grouped by make, and the correction search.
-        tap("Pokédex"); check("Pokédex grouped by make", wait("Toyota  ", 10, True)[0] and wait("caught", 5, True)[0])
+        # A make heading reads "Make  caught/total" (about 630 makes since the catalogue import, so no scrolling to one make).
+        tap("Pokédex"); wait("caught", 10, True)
+        heads = [t for x in nodes() if (t := x.get("text") or "") and re.match(r"^\S.*  \d+/\d+", t)]
+        check("Pokédex grouped by make", len(heads) >= 2, heads[:3])
         # Fix 11: a large garage. 300 claimed entries for this user, each with the same local photo; scroll; memory bounded.
         uid = db("SELECT id FROM users WHERE username = ?", u + "a")[0][0]
         first = db("SELECT MAX(id) FROM sightings")[0][0] or 0
@@ -125,7 +139,7 @@ def main():
             db("INSERT INTO sightings (id, user_id, region, created_at, predictions, known, vehicle_id, claimed_at) VALUES (?, ?, 'gcc', strftime('%s'), '[]', 1, 'toyota-land-cruiser-j70', strftime('%s') - ?)", first + 1 + i, uid, i)
         photo = next(iter(by.values()))[0]
         sh("push", str(photo), "/data/local/tmp/g.jpg")
-        sh("shell", f"run-as {PKG} sh -c 'mkdir -p files/photos; for i in $(seq {first + 1} {first + 300}); do cp /data/local/tmp/g.jpg files/photos/$i.jpg; done'", timeout=300)
+        app_sh(f"mkdir -p files/photos; for i in $(seq {first + 1} {first + 300}); do cp /data/local/tmp/g.jpg files/photos/$i.jpg; done", timeout=300)
         tap("Garage"); wait("Details", 20)
         for _ in range(25): sh("shell", "input", "swipe", "540", "1800", "540", "400", "120")
         kb = E.pss()
@@ -135,10 +149,11 @@ def main():
         # Logout: warning, then local photos gone.
         tap("Me"); tap(scroll_to("Log out"))
         check("logout warns about photos kept on this phone", wait("Logging out deletes", 10, True)[0])
-        n = [x for x in E.nodes() if x.get("text") == "Log out" and x.get("resource-id", "").startswith("android:id/button")]
+        # The dialog's confirm button (android:id/button1); its label may be upper-cased by the theme.
+        n = [x for x in E.nodes() if x.get("resource-id", "") == "android:id/button1" or ((x.get("text") or "").lower() == "log out" and x.get("resource-id", "").startswith("android:id/button"))]
         tap(dict(n[0].attrib)) if n else None
         check("logout reaches the login screen", wait("Create account", 15)[0])
-        left = sh("shell", "run-as", PKG, "ls", "files/photos", check=False).split()
+        left = app_sh("ls files/photos 2>/dev/null").split()
         check("logout deletes the account's local photos", left == [], left[:5])
         check("logout revoked the server session", db("SELECT COUNT(*) FROM sessions s JOIN users u ON u.id = s.user_id WHERE u.username = ?", u + "a")[0][0] == 0)
     section("app fixes", app_fixes)

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Repository | https://github.com/fargamer18/AutoDex (**private**) |
+| Repository | https://github.com/fargamer18/AutoDex (**public** since creation; this page originally said private, corrected 2026-12-15: docs/HISTORY.md) |
 | Published commit | `e8f0836` on `main`: a single-commit snapshot of development commit `095ced1`, plus later doc commits |
 | Size | 156 files, about 0.8 MB of text. Local `.git` 1.7 MB. No binaries. |
 | Settings | Issues on, Wiki and Projects off, description and 10 topics set. Collaborators: the owner only. |
@@ -80,6 +80,6 @@ The uploaded APK was downloaded again and checked against `SHA256SUMS.txt`: OK.
 
 ## GitHub Actions
 
-`.github/workflows/host-tests.yml` runs the Rust tests and is **manual only** (`workflow_dispatch`). It has read-only
-permissions, uses no secrets and does not persist credentials. Private repositories get a limited free minutes allowance,
-which is why the workflow never runs automatically. Signing stays on the PC: the key never goes to GitHub.
+`.github/workflows/ci.yml` (formatting, Clippy, tests, APK checks; docs/DEVELOPMENT.md "Continuous integration") replaced the
+manual-only `host-tests.yml` on 2026-12-15, once the repository turned out to be public (Actions minutes are free there). It has
+read-only permissions, uses no secrets and does not persist credentials; heavy jobs run only when their files change. Signing stays on the PC: the key never goes to GitHub.

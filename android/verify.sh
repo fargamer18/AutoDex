@@ -6,14 +6,9 @@ cd "$(dirname "$0")/.."; W=/var/tmp/autodex; export ANDROID_SDK_ROOT=$W/sdk ANDR
 BT=${BUILD_TOOLS:-/opt/android-sdk/build-tools/36.1.0}; ADB="adb -s emulator-5580"; APK=android/build/autodex.apk; J=${ANDROID_JAR:-$HOME/.local/share/android-platform/android-36/android.jar}
 android/build.sh
 $BT/apksigner verify "$APK"; $BT/zipalign -c 4 "$APK"
+android/check-apk.sh "$APK"
 mkdir -p artifacts; T=$(mktemp -d); trap 'rm -rf "$T"; $ADB emu kill >/dev/null 2>&1 || true' EXIT
-unzip -q "$APK" classes.dex -d "$T"
-# Every class the code mentions must be inside the APK or part of Android.
-$BT/dexdump "$T/classes.dex" | grep "Class descriptor" | grep -o "L[^;]*;" | sort -u > "$T/have"
-$BT/dexdump -d "$T/classes.dex" | grep -oE "L[a-zA-Z][A-Za-z0-9_/\$]*;" | sort -u > "$T/used"
-unzip -l "$J" | grep -o "[a-zA-Z][^ ]*\.class" | sed 's/^/L/; s/\.class$/;/' | sort -u > "$T/sys"
-sort -u "$T/have" "$T/sys" | comm -23 "$T/used" - > "$T/missing"
-[ ! -s "$T/missing" ] || { echo "classes that are neither in the APK nor in Android:"; cat "$T/missing"; exit 1; }
+unzip -q "$APK" classes.dex -d "$T"; $BT/dexdump "$T/classes.dex" | grep "Class descriptor" | grep -o "L[^;]*;" | sort -u > "$T/have"
 "$W/sdk/emulator/emulator" -avd t -port 5580 -no-window -no-audio -no-snapshot -wipe-data -gpu swiftshader_indirect > "$T/emu.log" 2>&1 &
 timeout 300 $ADB wait-for-device
 timeout 300 sh -c "until [ \"\$($ADB shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')\" = 1 ]; do sleep 3; done"

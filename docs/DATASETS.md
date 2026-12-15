@@ -75,6 +75,20 @@ Open Images V7 class "Vehicle registration plate". Annotations are CC BY 4.0 and
 users to verify each photo's licence, which we have not done one by one. Authors, licence links and source pages are in
 `<split>-rights.csv`. Its own train, validation and test splits are used unchanged.
 
+## Catalogue data (Wikidata, 2026-12-14)
+
+The browse-only catalogue (`taxonomy/catalogue/`, docs/CATALOGUE.md) is Wikidata item data: names, makes, years, body
+classes, countries, specs, aliases. Wikidata's structured data is **CC0**, so no attribution is required; we still link
+every spec row to its item and show the item link in the app. No photos are imported with the catalogue. Specs of the 24
+pilot cars stay from English Wikipedia revisions (CC BY-SA 4.0, linked per value).
+
+## Plate photo licence audit (2026-12-14)
+
+`ml/plates_licence_audit.py` checked every Open Images photo used for the plate detector: 7,289 of 7,289 carry a recorded
+CC BY 2.0 licence, an author and a Flickr page; `data/plates/ATTRIBUTION.csv` holds the attribution any published detector
+must carry. The licences are as recorded by Google, not re-verified on Flickr (needs an API key, owner's decision):
+reports/plates-licence-audit-2026-12-14.md.
+
 ## Licence duties
 
 `ml/licence_audit.py` fails unless every photo in use has an allowed licence, an author, a licence link and a source page.
@@ -90,6 +104,8 @@ users to verify each photo's licence, which we have not done one by one. Authors
 - The repository has no licence of its own yet.
 
 ## Street test set (no photos yet)
+
+Protocol (who photographs, targets, pre-registered evaluation): [REAL-WORLD-TESTING.md](REAL-WORLD-TESTING.md).
 
 Commons accuracy does not predict phone-photo accuracy. `ml/street.py` imports our own photos into `data/street`, without
 metadata, checks that none is close to a Commons photo, and evaluates a finished model. `load_split` refuses that directory, so

@@ -20,6 +20,24 @@ CREATE TABLE IF NOT EXISTS specs (
 CREATE TABLE IF NOT EXISTS variants (
   id TEXT PRIMARY KEY, vehicle_id TEXT NOT NULL REFERENCES vehicles(id), name TEXT NOT NULL
 ) STRICT;
+-- Catalogue support (migration 3 adds the matching vehicles columns: source, origin, wikidata, commons, sort_key, retired_at).
+-- Search terms: each word of make, model, generation and aliases, folded to lower-case ASCII. A query word matches a term by
+-- prefix through the primary key, so a search reads only matching rows (Turso bills every row read).
+CREATE TABLE IF NOT EXISTS vehicle_terms (
+  term TEXT NOT NULL, vehicle_id TEXT NOT NULL REFERENCES vehicles(id), PRIMARY KEY (term, vehicle_id)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS vehicle_terms_vehicle ON vehicle_terms(vehicle_id);
+CREATE TABLE IF NOT EXISTS vehicle_aliases (
+  vehicle_id TEXT NOT NULL REFERENCES vehicles(id), alias TEXT NOT NULL, PRIMARY KEY (vehicle_id, alias)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS vehicle_related (
+  vehicle_id TEXT NOT NULL REFERENCES vehicles(id), related_id TEXT NOT NULL REFERENCES vehicles(id), relation TEXT NOT NULL,
+  PRIMARY KEY (vehicle_id, related_id, relation)
+) STRICT, WITHOUT ROWID;
+-- One row per manufacturer, kept by the catalogue loader, so the make list never reads the whole catalogue.
+CREATE TABLE IF NOT EXISTS catalogue_makes (
+  make TEXT PRIMARY KEY, total INTEGER NOT NULL, origin TEXT
+) STRICT, WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS rarity (
   vehicle_id TEXT NOT NULL REFERENCES vehicles(id), region TEXT NOT NULL, tier INTEGER NOT NULL CHECK (tier BETWEEN 1 AND 5),
   PRIMARY KEY (vehicle_id, region)

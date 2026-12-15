@@ -1,0 +1,22 @@
+{
+  "method": "GET",
+  "path": "/v1/challenges?make=Nissan",
+  "response": [
+    {
+      "have": 0,
+      "key": "challenge:make:Nissan",
+      "kind": "make",
+      "name": "Nissan",
+      "total": 3
+    },
+    {
+      "have": 0,
+      "key": "challenge:generation:Nissan Patrol",
+      "kind": "generation",
+      "name": "Nissan Patrol",
+      "total": 3
+    }
+  ],
+  "route": "/v1/challenges",
+  "status": 200
+}

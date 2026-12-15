@@ -5,41 +5,57 @@
     {
       "caught": 1,
       "make": "BMW",
+      "origin": null,
+      "recognisable": 3,
       "total": 3
     },
     {
       "caught": 0,
       "make": "Ferrari",
+      "origin": null,
+      "recognisable": 1,
       "total": 1
     },
     {
       "caught": 0,
       "make": "Ford",
+      "origin": null,
+      "recognisable": 3,
       "total": 3
     },
     {
       "caught": 0,
       "make": "Lamborghini",
+      "origin": null,
+      "recognisable": 1,
       "total": 1
     },
     {
       "caught": 0,
       "make": "Mercedes-Benz",
+      "origin": null,
+      "recognisable": 1,
       "total": 1
     },
     {
       "caught": 0,
       "make": "Nissan",
+      "origin": null,
+      "recognisable": 3,
       "total": 3
     },
     {
       "caught": 0,
       "make": "Porsche",
+      "origin": null,
+      "recognisable": 4,
       "total": 4
     },
     {
       "caught": 0,
       "make": "Toyota",
+      "origin": null,
+      "recognisable": 8,
       "total": 8
     }
   ],

@@ -100,8 +100,21 @@ Caution from the measured results above: embedding distances were worse than top
 Retrieval must therefore be judged on both accuracy and rejection, against the softmax baseline on the same classes, before
 it replaces anything. Index format and search belong in `core/` so the server and the phone share them.
 
-Not decided: embedding size, loss, index search method (flat search is likely enough at 60,000 vectors, to be measured),
-where the index lives on serverless (bundled, not in the database: [DEPLOYMENT.md](DEPLOYMENT.md)).
+**Index and search: implemented** in `core/src/retrieval.rs` (2026-12-15; not wired into the server, no embedding model yet):
+FP16 vectors, k-NN-mean scoring, a checked file format. Flat search measured on the PC (Ryzen 7 4800H, 1 thread, idle,
+release build, synthetic vectors, `cargo test --release --lib retrieval -- --ignored --nocapture`):
+
+| 60,000 references x 256 (30.7 MB vectors, 31.0 MB file) | p50 | p95 |
+|---|---|---|
+| one running sum, FP16 decoded per value | 41.7 ms | 42.5 ms |
+| one running sum, FP16 lookup table | 41.4 ms | 42.4 ms |
+| eight independent sums + lookup table (kept) | **8.8 ms** | 8.9-9.4 ms |
+
+So flat search is enough at this scale on a PC: well under the 23 ms of one classifier pass. Not a phone figure; on ARM64
+expect several times slower (to be measured, docs/REAL-WORLD-TESTING.md). Speed only: synthetic vectors say nothing about
+accuracy.
+
+Not decided: embedding size, loss, and where the index lives on serverless (bundled, not in the database: [DEPLOYMENT.md](DEPLOYMENT.md)).
 
 ## 6. Scaling from 24 to 500 classes (planned, needs approval)
 

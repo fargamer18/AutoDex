@@ -21,7 +21,11 @@ t=$(for h in /sys/class/hwmon/*; do [ "$(cat $h/name)" = k10temp ] && echo $(( $
 busy=$(for u in autodex-pilot autodex-phase2 autodex-hardneg autodex-teacher autodex-fresh autodex-distill; do systemctl --user is-active --quiet $u && echo $u; done | tr '\n' ' ')
 [ -n "$busy" ] && say "background jobs running ($busy): emulator kept at low priority, 2 cores"
 
-ops/emu-backend.sh | tee -a $L
+# -wipe-data recreates a 7.4 GB userdata image: refuse clearly instead of timing out (seen 2026-12-14).
+free_mb=$(df --output=avail -BM /var/tmp | tail -1 | tr -dc 0-9)
+[ "$free_mb" -ge 7600 ] || { say "only ${free_mb} MB free in /var/tmp: the emulator needs about 7,400 MB for a clean device"; exit 1; }
+# A fresh backend database per run: the same test photos are claimed every run, and a kept database refuses them as duplicates.
+FRESH=1 ops/emu-backend.sh | tee -a $L
 systemctl --user stop $U 2>/dev/null || true; systemctl --user reset-failed $U 2>/dev/null || true
 # -wipe-data: each run starts from a clean device, so results do not depend on the last run.
 systemd-run --user --unit=$U --description="AutoDex Android 15 x86_64 emulator" -p Nice=10 -p CPUQuota=200% -p MemoryMax=3G \

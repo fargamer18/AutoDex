@@ -9,6 +9,8 @@
       "id": "ferrari-458",
       "make": "Ferrari",
       "model": "458",
+      "origin": null,
+      "recognisable": true,
       "times_caught": 0,
       "year_from": 2009,
       "year_to": 2015

@@ -2,8 +2,8 @@
 
 ## Reporting
 
-This is a private beta. Report a vulnerability privately to the repository owner (a GitHub message, or a **private** issue
-titled "security" with no exploit details, asking to be contacted). Do not post exploit details, other people's data or tokens
+This is a private beta in a **public** repository: issues are public, so never report a vulnerability in one. Contact the
+owner privately with GitHub's private vulnerability reporting: Security tab → "Report a vulnerability"). Do not post exploit details, other people's data or tokens
 in a public place. Please give the owner a reasonable time to fix it first. There is no bug bounty. Scope: the server, the
 Android app and `libautodex`. Risk register: `reports/security-hardening.md` §12.
 

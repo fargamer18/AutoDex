@@ -21,9 +21,11 @@ The three tracks:
 
 ## 2. Accounts and access
 
-- A GitHub account. The owner adds you to the private repository; accept the email invitation.
-- Collaborators on a personal repository get **write** access, and GitHub Free cannot protect `main`. The rules in
-  [CONTRIBUTING.md](../CONTRIBUTING.md) are therefore agreements, backed by a local hook and a pull-request check.
+- A GitHub account. The repository is public (docs/HISTORY.md, "Visibility"); to push branches the owner adds you as a
+  collaborator: accept the email invitation.
+- Collaborators on a personal repository get **write** access. `main` is protected: pull requests only, with the `guard`
+  and `ci` checks passing, no force-push. The rest of [CONTRIBUTING.md](../CONTRIBUTING.md) is agreement, backed by a local
+  hook.
 - You do **not** need any cloud account, database credential, signing key or dataset. If a task seems to need one, it is an
   owner task: say so on the issue.
 
@@ -36,7 +38,7 @@ The three tracks:
 | Android | JDK 17+, Android SDK command-line tools: build-tools 36.1.0, platform android-36 (`ANDROID_JAR`), platform-tools (adb), an emulator image (API 35 x86_64 used). kotlinc (`KOTLIN_HOME`). No Gradle. |
 | ML | Python packages in `ml/requirements.txt` (PyTorch etc.). A GPU only for training, which needs the owner's data. |
 
-Exact versions and variables: [docs/DEVELOPMENT.md](DEVELOPMENT.md) and [docs/building.md](building.md).
+Exact versions and variables: [docs/DEVELOPMENT.md](DEVELOPMENT.md) ("Toolchain and reproducible builds").
 
 ## 4. First run (15 minutes)
 

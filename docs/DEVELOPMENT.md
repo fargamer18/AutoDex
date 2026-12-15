@@ -1,7 +1,7 @@
 # Development
 
 Everything here works without the owner's machine, private datasets, model weights or production credentials.
-Pinned tool versions and release reproducibility: [building.md](building.md).
+Pinned tool versions and release reproducibility: [Toolchain and reproducible builds](#toolchain-and-reproducible-builds) below.
 
 ## Layout of a working copy
 
@@ -105,12 +105,71 @@ files over 1 MB, likely secrets and personal paths, and changes to protected eva
 - on every pull request (`.github/workflows/guard.yml`, about 10 s of the free Actions allowance);
 - by hand: `tools/guard.sh all`.
 
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on every push to `main` and every pull request (read-only, no secrets):
+- **lint** (always, about a minute): `cargo fmt --check` in every crate (one `rustfmt.toml` at the root), Python syntax,
+  `shellcheck -S error`, `tools/guard.sh all`;
+- **rust** (when Rust, taxonomy or contract files change): `cargo clippy --all-targets -- -D warnings` and `cargo test --locked`
+  in core, server and native (unit, API, contract and scale-shape tests), plus Clippy over the Vercel function staged the way
+  `deploy/vercel/deploy.sh` stages it;
+- **android** (when `android/` changes): `android/test/run.sh`, `android/build.sh` with a throwaway key, then
+  `android/check-apk.sh`: the APK must stay under its 64 KiB size budget and reference no class R8 removed. The release
+  overlay (`RELEASE=1`) is built and checked too.
+
+Run the same locally before a PR: `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings` and
+`cargo test --locked` in the crate you touched, and `android/check-apk.sh` after `android/build.sh`.
+Formatting-only commits are listed in `.git-blame-ignore-revs` (`git config blame.ignoreRevsFile .git-blame-ignore-revs`).
+
 A protected file may change only with the owner's approval: label the PR `owner-approved` (the owner applies it).
+
+## Toolchain and reproducible builds
+
+(Formerly docs/building.md, merged here on 2026-12-15.)
+
+| Tool | Version used | Notes |
+|---|---|---|
+| Rust | 1.99.0 (stable) | `cargo build --locked` everywhere. Lock files are committed. |
+| Android SDK build-tools | 36.1.0 | aapt2, zipalign, apksigner, d8/R8 |
+| Android platform | android-36 `android.jar` | `ANDROID_JAR` |
+| Kotlin compiler | kotlinc, `KOTLIN_HOME` | JVM target 17, only kotlin-stdlib is shipped |
+| JDK | 17 or newer | keytool, `-Xcheck:jni` host tests |
+| NDK | not installed | needed only for `libautodex.so` on Android (reports/security-hardening.md §10) |
+
+### Server
+
+    cd server && cargo test --locked && cargo build --release --locked
+    # target/release/autodex-server; configuration in README and deploy/README.md
+
+### Android
+
+    android/build.sh                    # development APK, development key (android/autodex.keystore, git-ignored)
+    DEV_SERVER=http://10.0.2.2:8421 android/build.sh   # emulator build: plain HTTP to that address only
+    android/build-release.sh            # release: android/dist/AutoDex-v<version>.apk + SHA256SUMS.txt
+
+`build-release.sh` refuses to run with `DEV_SERVER` set or with uncommitted changes under `android/`, `core/` or `native/`.
+It checks the result: signed with the release key, not debuggable, HTTPS only, no development address, expected version code.
+
+Reproducible: zip entries carry the commit time (`SOURCE_DATE_EPOCH`, by default the last commit's time) and the APK signature
+is deterministic. Building the same commit twice gives byte-identical APKs (checked 2026-12-13). Someone without the release
+key can still compare everything but the signature: `unzip` both APKs and `diff -r` them, ignoring `META-INF/`.
+
+Architectures: the current APK has no native code, so it runs on ARM64 phones and on x86_64 emulators alike. Once
+`libautodex.so` is added (`NATIVE_LIB=`), the release is built for `arm64-v8a`. An emulator build for `x86_64` is a separate,
+development-only APK, and its measurements are emulator figures.
+
+### Version numbers
+
+`android/version.properties`: raise `VERSION_CODE` by one for every release, and set `VERSION_NAME`. Android installs an
+update over the old app, keeping its data, only when the version code is higher, the application id (`app.autodex`) is the
+same and the APK is signed with the same key.
 
 ## Owner only: publication sync
 
 The owner develops in a private repository whose history is never pushed. `ops/publish.sh` moves work between it, the sanitized
-publication clone and GitHub:
+publication clone and GitHub. `main` is protected (pull requests with passing `guard` and `ci`, no force-push); the
+owner's `ops/publish.sh push` goes through as a repository administrator (admins are not included in the rule), and is
+still a plain, fast-forward push. Contributors always use pull requests:
 
     ops/publish.sh status        # what changed on each side since the last sync, and files changed on both
     ops/publish.sh import        # contributors' merged work from GitHub main -> development repository (uncommitted)

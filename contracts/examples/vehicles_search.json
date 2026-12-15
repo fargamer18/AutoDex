@@ -7,6 +7,7 @@
       "id": "toyota-land-cruiser-j70",
       "make": "Toyota",
       "model": "Land Cruiser",
+      "recognisable": true,
       "year_from": 1984,
       "year_to": null
     },
@@ -15,6 +16,7 @@
       "id": "toyota-land-cruiser-j80",
       "make": "Toyota",
       "model": "Land Cruiser",
+      "recognisable": true,
       "year_from": 1990,
       "year_to": 1997
     },
@@ -23,6 +25,7 @@
       "id": "toyota-land-cruiser-j100",
       "make": "Toyota",
       "model": "Land Cruiser",
+      "recognisable": true,
       "year_from": 1998,
       "year_to": 2007
     },
@@ -31,6 +34,7 @@
       "id": "toyota-land-cruiser-j200",
       "make": "Toyota",
       "model": "Land Cruiser",
+      "recognisable": true,
       "year_from": 2007,
       "year_to": 2021
     },
@@ -39,6 +43,7 @@
       "id": "toyota-land-cruiser-j300",
       "make": "Toyota",
       "model": "Land Cruiser",
+      "recognisable": true,
       "year_from": 2021,
       "year_to": null
     }

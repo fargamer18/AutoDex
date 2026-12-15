@@ -24,8 +24,16 @@ fn main() {
         let t = Instant::now();
         let opts = RunOptions::default().with_thread_pool(Some(pool.clone()));
         black_box(model.run_one(x.view().into(), Some(opts)).unwrap());
-        if i >= 20 { ms.push(t.elapsed().as_secs_f64() * 1e3); }
+        if i >= 20 {
+            ms.push(t.elapsed().as_secs_f64() * 1e3);
+        }
     }
     ms.sort_by(f64::total_cmp);
-    println!("rten,{},{threads},{:.2},{:.2},{load:.1},{:.1}", a[1], ms[iters / 2], ms[iters * 95 / 100], status("VmHWM"));
+    println!(
+        "rten,{},{threads},{:.2},{:.2},{load:.1},{:.1}",
+        a[1],
+        ms[iters / 2],
+        ms[iters * 95 / 100],
+        status("VmHWM")
+    );
 }

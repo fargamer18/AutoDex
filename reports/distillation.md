@@ -50,17 +50,67 @@ transformer's matrix multiplies at roughly 0.4 TFLOPS, with the GPU drawing abou
 
 ## Run
 
-Training has not produced an epoch yet.
+Pre-flight (2026-12-14 03:32:21): 9 GB free on / before training (needed about 1 GB); caches removed: none; emulator closed; thermal guard lock active (exclusive flock /run/user/1000/autodex-thermal.lock).
 
-Thermal guard: hottest CPU 75.25 C, GPU 64.0 C; CPU-quota steps 0; scheduled 12-minute breaks 0 (limits: hot {'cpu': 88, 'gpu': 80}, critical {'cpu': 95, 'gpu': 87}).
+Epochs completed: 120 of 120 (finished). Median epoch 128 s (scratch run: 26 s), total 5.38 h of epochs. Best validation top-1 during training 79.3% at epoch 110 (scratch: 74.2% at epoch 107).
+
+| Epoch | 10 | 30 | 60 | 90 | 120 |
+|---|---|---|---|---|---|
+| Distilled val top-1 | 6.7% | 30.6% | 61.2% | 73.3% | 78.6% |
+| Scratch val top-1 | 4.4% | 20.6% | 49.5% | 65.3% | 73.5% |
+
+Thermal guard: hottest CPU 99.875 C, GPU 57.0 C; CPU-quota steps 12; scheduled 12-minute breaks 2 (limits: hot {'cpu': 88, 'gpu': 80}, critical {'cpu': 95, 'gpu': 87}).
 
 ## Results: distilled student vs scratch vs frozen ImageNet baseline
 
-Not evaluated yet (training unfinished or failed; see ops/logs/distill.log).
+**Validation** (used for checkpoint, temperature and threshold):
+
+| Metric | Distilled (random start + DINOv2 teacher) | Scratch (random start) | Baseline pilot-v1 (ImageNet start) |
+|---|---|---|---|
+| Top-1 | 79.3% | 74.2% | 90.5% |
+| Top-1 95% CI | 76.4–82.0% | 71.2–77.3% | 88.4–92.5% |
+| Top-5 | 94.8% | 92.7% | 97.0% |
+| Macro F1 | 78.9% | 73.6% | 89.9% |
+| AUROC supported vs unsupported | 83.3% | 80.2% | 93.8% |
+| FPR95 (lower is better) | 67.7% | 74.0% | 31.7% |
+| Unsupported cars accepted | 10.0% | 10.0% | 10.0% |
+| Supported cars turned away | 40.7% | 46.1% | 18.6% |
+| Accepted but wrong | 1.8% | 2.0% | 1.8% |
+| ECE after temperature | 12.9% | 7.3% | 4.2% |
+
+**Test** (measured once; no choice made on it):
+
+| Metric | Distilled (random start + DINOv2 teacher) | Scratch (random start) | Baseline pilot-v1 (ImageNet start) |
+|---|---|---|---|
+| Top-1 | 75.2% | 68.9% | 87.7% |
+| Top-1 95% CI | 71.8–78.4% | 65.3–72.4% | 85.4–90.2% |
+| Top-5 | 93.7% | 91.5% | 96.8% |
+| Macro F1 | 73.4% | 66.7% | 86.8% |
+| AUROC supported vs unsupported | 76.9% | 73.8% | 87.3% |
+| FPR95 (lower is better) | 81.4% | 79.1% | 58.6% |
+| Unsupported cars accepted | 12.4% | 10.7% | 16.9% |
+| Supported cars turned away | 46.9% | 56.6% | 22.9% |
+| Accepted but wrong | 2.9% | 1.5% | 1.5% |
+| ECE after temperature | 13.0% | 7.4% | 4.4% |
+
+Teacher effect on test top-1 (distilled − scratch): **+6.3 points**; gap to the ImageNet baseline: -12.6 points. The intervals are per-model bootstrap intervals; overlapping intervals mean the difference is not established. Temperature 1.34, threshold 0.6418.
 
 ## FP16 export and benchmark (PC, server code, 1 thread)
 
-Not run yet.
+| | Distilled FP16 | Scratch FP16 | Baseline FP16 (copy of pilot-v1) |
+|---|---|---|---|
+| File size | 8.8 MB | 8.8 MB | 8.8 MB |
+| val top-1 through the server | 73.7% | 70.0% | 88.2% |
+| val same answer as PyTorch FP32 | 99.5% | 99.5% | 99.5% |
+| test top-1 through the server | 68.3% | 63.6% | 85.2% |
+| test same answer as PyTorch FP32 | 99.4% | 98.9% | 99.4% |
+| test accepted and right (server threshold) | 50.2% | 42.0% | 75.7% |
+| decode p50 / p95 ms | 2.3 / 3.33 | 2.47 / 3.45 | 2.63 / 3.65 |
+| preprocess p50 / p95 ms | 5.47 / 5.81 | 5.45 / 5.86 | 5.58 / 5.94 |
+| inference p50 / p95 ms | 23.1 / 23.73 | 22.89 / 24.04 | 22.73 / 23.8 |
+| Peak RAM of the classifier process (test split) | 34.3 MB | 34.1 MB | 34.0 MB |
+
+FP32 file of the student: 17.23 MB. Same architecture, so size, RAM and latency match the baseline by construction; accuracy is what distillation can change. "Top-1 through the server" uses the production resize of the whole photo, like the app; it differs slightly from the evaluation table, which uses the same view in PyTorch. Phone numbers still need the physical-device benchmark.
 
 ## App photo preparation profile (emulator, before training)
 
