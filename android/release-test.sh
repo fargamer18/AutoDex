@@ -1,11 +1,13 @@
 #!/bin/sh
 # Release test on a clean Android 15 x86_64 emulator against the deployed test backend (approved 2026-12-14).
 #   APK_RELEASE=... APK_NEXT=... APK_DEV=... RED_PHOTO=... AUTODEX_TEST_INVITES=c1,c2 android/release-test.sh [URL]
-# URL defaults to https://autodex-beta.vercel.app. Nothing local is started: the app talks to the deployed backend over
+# URL defaults to $AUTODEX_TEST_URL, else the first line of ~/.config/autodex/test-backend-url (kept out of the
+# repository: the address is not published). Nothing local is started: the app talks to the deployed backend over
 # HTTPS. Results: artifacts/emulator/release-*.json and ops/logs/emulator.log. EMULATOR figures only.
 set -eu
 cd "$(dirname "$0")/.."
-URL=${1:-https://autodex-beta.vercel.app}
+URL=${1:-${AUTODEX_TEST_URL:-$(head -1 "$HOME/.config/autodex/test-backend-url" 2>/dev/null)}}
+[ -n "$URL" ] || { echo "no backend address: pass URL, set AUTODEX_TEST_URL or write ~/.config/autodex/test-backend-url" >&2; exit 2; }
 S=/var/tmp/autodex/sdk; PORT=5580; SERIAL=emulator-$PORT; U=autodex-emu; L=ops/logs/emulator.log; mkdir -p ops/logs
 export ANDROID_SDK_ROOT=$S ANDROID_HOME=$S ANDROID_AVD_HOME=$S/avd
 say() { echo "$(date -Is) $*" | tee -a $L; }

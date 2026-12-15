@@ -26,7 +26,7 @@ the same pull request. Each open item has a GitHub issue on the project board.
 
 ## Product
 
-- Test backend only: <https://autodex-beta.vercel.app> runs the development model (meaningless answers) until the model
+- Test backend only: the Vercel test backend (address not published) runs the development model (meaningless answers) until the model
   hosting rights are settled, and no tester is invited. See docs/DEPLOYMENT.md section 3.
 - Vercel: the Rust runtime is in beta and `vercel logs` shows no records for the function; Hobby is non-commercial only.
 - Vercel: every database statement is a network round trip (about 4 ms), so claims take about 200 ms in the function
@@ -78,7 +78,9 @@ the same pull request. Each open item has a GitHub issue on the project board.
 - Weights hosting rights (reports/model-rights-2026-12-14.md and its addendum): host the ImageNet-start baseline (settle
   ImageNet terms) or measure DINOv2-S + probe hosting; the distilled student was not promoted. No weights are deployed.
 - Plate detector: approve the from-scratch training run (~4.1 h), and optionally a Flickr API key to verify licences live.
-- Embedding recognition: approve a learned-projection training study (reports/embedding-study.md).
+- Embedding recognition: proof of concept done (reports/embedding-recognition.md): cars added through references alone
+  reach 33-45% generation, 68-74% make, so no car beyond the 24 counts as recognisable. Next needs approval: the 500-car
+  data stage (crawl) and one end-to-end metric-learning run.
 
 Hosting; licence; model weight redistribution rights (ImageNet start, CC BY-SA training photos); release key backup; tester
 access model (personal repo = write access); public project URL for the Wikimedia User-Agent; street photos; disk space;

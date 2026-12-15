@@ -19,7 +19,7 @@ negatives and a sealed fresh set collected, emulator test target. 2026-12-14: di
 | 1 | **Friends-only alpha** | all | the three of us and a few friends use the release APK against a hosted server | hosting decision, release tests, key backup |
 | 2 | **Vercel and Turso deployment** | Backend | serverless target working beside the standalone server, measured | owner approval, free accounts |
 | 3 | **5,000-6,000-car catalogue** | Backend (+ AI) | browseable catalogue with stable ids, paging, caching | approved 2026-12-14; import, API and app done, Turso load pending |
-| 4 | **Embedding-based recognition** | AI & Systems | retrieval head judged against softmax on accuracy and rejection | frozen retrieval measured (76% val); learned projection needs approval |
+| 4 | **Embedding-based recognition** | AI & Systems | retrieval head judged against softmax on accuracy and rejection | proof of concept measured 2026-12-15 (reports/embedding-recognition.md); 500-car stage (crawl + one training run) needs approval |
 | 5 | **Offline Android inference** | Android (+ AI) | `libautodex.so` in the app, offline preview, server verification for XP | NDK, weight rights for shipping a model |
 | 6 | **Privacy and security improvements** | all | close the open items of the risk register | |
 | 7 | **Real-world recognition evaluation** | AI & Systems | street-photo test set and its first results | own photos |
@@ -30,7 +30,9 @@ negatives and a sealed fresh set collected, emulator test target. 2026-12-14: di
 ### Lead / AI & Systems (project owner)
 Short term: owner decisions on model hosting (baseline vs DINOv2-S probe), plate scratch retrain, learned-projection study; (hosting, licence, weights, key backup);
 phone benchmarks on the Galaxy A55; street-photo collection rules. Then: hierarchy back-off answer, second-angle prompt,
-hard-negative training experiment (needs approval), embedding head prototype on the pilot classes, 24 -> 500 class data plan.
+hard-negative training experiment (needs approval). Recognition stages 24 -> 50 -> 100 (measured on existing data,
+2026-12-15) -> 500 -> 1,000 -> 6,000: each stage collects about 30 licensed photos per car, trains or re-measures the
+embedding with withheld cars, and counts a car as recognisable only after it passes on held-out photos.
 Long term: retrieval over thousands of vehicles, measured rarity from sighting counts, learned near-duplicate detection.
 
 ### Backend & Infrastructure

@@ -61,6 +61,8 @@ without sourced specs simply shows none.
 
 - 24 -> 500 classes: data collection (estimate about 6 GB of photos and 2-3 weeks of polite crawling at the current Wikimedia
   limit), training, and evaluation on the same rules as the pilot. Needs approval and disk (the owner's machine has under 10 GB free).
+- Embedding proof of concept (2026-12-15, reports/embedding-recognition.md): retrieval over 102 cars measured; adding cars
+  by references alone is not yet accurate enough to count them as recognisable.
 - Beyond 500: an embedding retrieval head with a reference index ([ML-PIPELINE.md §5](ML-PIPELINE.md)), mapping many
   references to one vehicle through `model_classes`.
 

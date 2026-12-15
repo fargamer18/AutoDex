@@ -1,7 +1,7 @@
 """Signed release APK against the deployed test backend, on the Android emulator (approved by the owner 2026-12-14).
 
     AUTODEX_TEST_INVITES=code1,code2 RED_PHOTO=/path/red.jpg APK_RELEASE=... APK_NEXT=... APK_DEV=... \
-        python3 android/release_test.py SERIAL https://autodex-beta.vercel.app
+        python3 android/release_test.py SERIAL https://<test-backend>
 
 Run by android/release-test.sh, which starts a clean emulator. Checks, in order:
   1. the release APK (version code 100, release key) installs on a clean device;
@@ -63,18 +63,21 @@ def main():
         check("registration with an invitation (HTTPS)", wait("Spot a car", 30)[0])
         check("development-model note shown", wait("Development fake model", 15, True)[0])
     section("login", login_screen)
-    if not find("Spot a car"): return
-
-    def update():
+    def update(signed_in=True):
+        """Install checks need no account; only "session kept" does, so without an invitation the rest still runs."""
         if not os.environ.get("APK_NEXT"): skip("update 100 -> 101", "no APK_NEXT"); return
         ok, msg = install(os.environ["APK_NEXT"])
         check("release candidate 101 (same key) installs over draft 100", ok and version_code() == "101", msg)
         sh("shell", "am", "start", "-n", f"{PKG}/.MainActivity"); time.sleep(4)
-        check("session kept across the update", wait("Spot a car", 20)[0])
+        if signed_in: check("session kept across the update", wait("Spot a car", 20)[0])
+        else: skip("session kept across the update", "no account (no AUTODEX_TEST_INVITES given)")
         if not os.environ.get("APK_DEV"): skip("development build over release", "no APK_DEV"); return
         ok, msg = install(os.environ["APK_DEV"])
         check("development build (other key) refused over the release", not ok and "INCOMPATIBLE" in msg.upper(), msg)
+    if not find("Spot a car"):
+        section("update", lambda: update(signed_in=False)); return
     section("update", update)
+
 
     def catch():
         if not os.environ.get("RED_PHOTO"): skip("development claim", "no RED_PHOTO"); return

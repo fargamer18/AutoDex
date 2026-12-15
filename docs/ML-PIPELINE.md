@@ -84,7 +84,16 @@ but changes the augmentation, so it is a follow-up, not part of this run.
 State: interrupted by a reboot on 2026-12-14 at epoch 61; `last.pt` holds the full state and `ops/distill.sh` resumes it (owner
 action). The comparison that matters is distilled vs the 68.9% random start, and then vs the 87.7% baseline.
 
-## 5. Embeddings and retrieval (planned)
+## 5. Embeddings and retrieval (proof of concept measured 2026-12-15)
+
+**Measured** in [reports/embedding-recognition.md](../reports/embedding-recognition.md) (`ml/embed_poc.py`, retrieval through
+`core/` itself): 6 frozen backbones, PCA and learned heads (supervised contrastive, triplet, feature distillation) at
+128/256/512-d, 1-50 references per car, 18 cars withheld from all training and added through references alone, gallery
+24 -> 50 -> 102. Findings: learned heads raise trained-car accuracy (DINOv2 + triplet: 78.5% test generation over 102 cars)
+but lower withheld-car accuracy (33% vs 45% for frozen pilot-v1 features); about 20 references per car are needed; 128-d
+is enough; accuracy falls 8-14 points per doubling of the gallery; rejection does not transfer from validation to test.
+The bottleneck is an embedding trained on only 84 cars. Next (needs approval): a 500-car stage with an end-to-end
+metric-learning run and 100 withheld cars. The plan below stays the target design.
 
 Softmax heads need a retrain for every added car. For thousands of cars ([CATALOGUE.md](CATALOGUE.md)) the plan is a
 retrieval head:

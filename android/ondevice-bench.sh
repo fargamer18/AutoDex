@@ -8,8 +8,8 @@ set -eu
 cd "$(dirname "$0")/.."
 PHONE=${PHONE:-$(adb devices | awk '$2 == "device" && $1 ~ /:[0-9]+$/ {print $1; exit}')}
 [ -n "$PHONE" ] || { echo "no phone connected"; exit 1; }
-A="adb -s $PHONE"; D=/data/local/tmp/autodex-bench; W=/var/tmp/autodex/ondevice; BIN=/var/tmp/autodex/target-arm/aarch64-unknown-linux-musl/release/autodex-ondevice
-[ -x "$BIN" ] || { echo "build bench/ondevice for aarch64-unknown-linux-musl first"; exit 1; }
+A="adb -s $PHONE"; D=/data/local/tmp/autodex-bench; W=/var/tmp/autodex/ondevice; BIN=${BIN:-/var/tmp/autodex/target-arm/aarch64-unknown-linux-musl/release/autodex-ondevice}
+[ -x "$BIN" ] || { echo 'build it first: BIN=$(CARGO_TARGET_DIR=... bench/ondevice/build-arm64.sh) android/ondevice-bench.sh'; exit 1; }
 rm -rf $W; mkdir -p $W/photos $W/model
 cp artifacts/pilot/serve_f16/model.onnx artifacts/pilot/serve_f16/labels.json artifacts/pilot/serve_f16/plates.onnx artifacts/pilot/serve_f16/plates.json $W/model/
 /var/tmp/autodex/venv/bin/python -I - "$W" "$PWD" <<'E'

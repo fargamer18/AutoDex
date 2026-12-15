@@ -1,6 +1,7 @@
 # Deployment
 
-**Test backend live (2026-12-14):** <https://autodex-beta.vercel.app>, Vercel Hobby (Mumbai, `bom1`) with a Turso free
+**Test backend live (2026-12-14):** a `*.vercel.app` address that is deliberately not published (the owner gives it to
+invited testers with their code; scripts read `AUTODEX_TEST_URL` or `~/.config/autodex/test-backend-url`), Vercel Hobby (Mumbai, `bom1`) with a Turso free
 database (`autodex-beta`, Mumbai). It runs the **development model** (colour-based, meaningless answers; no model weights are
 deployed), registration is invitation-only, and no tester has been invited. Section 3 has its setup, results and blockers.
 The standalone server (section 1) remains the primary target and works unchanged.
@@ -74,7 +75,7 @@ credentials, or a database at the schema version it was built for. It never chan
     autodex-server migrate              # before deploying a build with a new migration
     AUTODEX_CATALOG=taxonomy autodex-server load-catalog
     autodex-server add-invite 1 "name"  # one tester, one code
-    AUTODEX_TEST_INVITES=code1,code2 python3 dev/verify_deployment.py https://autodex-beta.vercel.app
+    AUTODEX_TEST_INVITES=code1,code2 python3 dev/verify_deployment.py https://<test-backend>
 
 `deploy.sh` copies an allowlist (this folder, `server/`, `core/`) into `~/.cache/autodex-vercel`, refuses any file that is
 not source, and deploys from there: weights, data, databases and keys cannot be uploaded. `rust-toolchain.toml` pins Rust
@@ -154,4 +155,4 @@ error, and an alert if the Vercel plan is not Hobby or Turso overages are enable
 
 Release builds accept only `https://` server addresses (`android/src/Policy.kt`) and have no address built in: testers type
 it. Any of the options above works with the existing release APK once it has a valid certificate (Caddy with Let's Encrypt
-on a VM, or the `*.vercel.app` certificate). For the test backend testers type `https://autodex-beta.vercel.app`.
+on a VM, or the `*.vercel.app` certificate). For the test backend testers type the address the owner sends them with their invitation.

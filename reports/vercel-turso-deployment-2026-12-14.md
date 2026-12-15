@@ -5,7 +5,7 @@
 meaningless answers). No model weights were deployed. **Client:** the owner's PC in the Gulf, so client-side times include
 about 0.3 s of network per request; server-side times come from the function's own `Server-Timing` header.
 
-## End-to-end checks (`dev/verify_deployment.py`, against https://autodex-beta.vercel.app)
+## End-to-end checks (`dev/verify_deployment.py`, against the test backend; address not published)
 
 25 of 25 passed: HTTPS; `/v1/about` invitation-only, no donation link, test model labelled; registration refused without a
 code and with a wrong code, accepted with a code; login; session use; identify; claim pays first-catch XP; second claim

@@ -25,13 +25,30 @@ cannot be replaced. If it is lost, every tester must uninstall, which deletes th
 Location: `~/.local/share/autodex-release/` (folder `0700`, files `0600`): `autodex-release.jks` (PKCS#12) and
 `password` (40 random characters). Outside every repository. `.gitignore` also blocks `*.jks` and `password` files.
 
-Back it up **now**, before any tester installs:
-1. Copy both files to two separate offline places, for example a USB stick kept at home and a second one elsewhere. An
-   encrypted archive is fine: `tar -c -C ~/.local/share autodex-release | gpg -c > autodex-release.tar.gpg`.
-2. Store the password file's content separately as well, for example in a password manager.
-3. Test each copy: `keytool -list -keystore autodex-release.jks -storepass "$(cat password)"` must show the alias `autodex`
-   with the certificate fingerprint above.
-4. Never email it, put it in cloud sync unencrypted, commit it, or add it to GitHub secrets.
+Back it up **before any tester installs** (issue #3). The key file and its password are kept apart, so one lost or stolen
+copy is not enough to sign an update:
+
+1. **Make the encrypted archive** (key only, never the `password` file):
+
+       tar -c -C ~/.local/share/autodex-release autodex-release.jks | gpg --symmetric --cipher-algo AES256 \
+           -o autodex-release-key.tar.gpg
+
+   The archive passphrase is new and different from the key password.
+2. **Two offline copies** of the archive, in two places (for example a USB stick at home and one kept elsewhere). Not in
+   cloud sync, email, chat, GitHub (secrets included) or any repository.
+3. **Passwords, kept apart from the archives:** the key password (the `password` file's content) and the archive passphrase,
+   in a password manager or on paper stored separately from both sticks.
+4. **Check each copy** right after writing it, and again once a year:
+
+       ops/check_key_backup.sh /path/to/autodex-release-key.tar.gpg
+
+   It decrypts into a private temporary folder, checks with `keytool` that the password opens alias `autodex` and that the
+   certificate SHA-256 equals the fingerprint above, prints `ok` or what failed, and deletes the decrypted copy.
+5. **Record it** on issue #3 as "copy 1 and copy 2 verified on DATE": no paths, places or passwords.
+
+Restoring: decrypt one archive into `~/.local/share/autodex-release/` (folder `0700`, file `0600`), write the password to
+`password` there (`0600`), and run `android/build-release.sh`, which refuses a build not signed by `CN=AutoDex release`.
+The key cannot be rotated for existing installs: losing every copy means every tester must uninstall and lose local photos.
 
 ## In-app beta features
 
@@ -86,10 +103,12 @@ Restoring means stopping the service, putting the copy at `AUTODEX_DB` and start
 
 ## Release testing (after distillation finishes)
 
-None of this has run for 0.1.0-alpha. Results will be labelled **emulator** or **phone**.
+Partly run 2026-12-15 on the emulator: [reports/release-tests-0.1.0.md](../reports/release-tests-0.1.0.md) (9 passed, 0 failed; the
+account steps wait for two invitation codes). Results are labelled **emulator** or **phone**.
 
 1. Clean install of the release APK on the emulator (x86_64). Login against an HTTPS test server, `http://` refused, `http://127.0.0.1` refused.
-2. Upgrade: a development build (version code ≤ 31) then the release over it. Expect a signature mismatch, since development and release keys differ, so testers must start from a release. Then release 100 → 101: data kept.
+2. Upgrade: a development build over the release must be refused for its key (build it with a version code above the
+   release's, or Android refuses it as a downgrade first). Development and release keys differ, so testers must start from a release. Then release 100 → 101: data kept.
 3. Auth: register with and without an invitation code, login, logout (warning, photos wiped, session revoked), sign out everywhere, password change, deletion.
 4. Recognition on the 717-photo test split through the emulator (`android/emu_test.py`), plus the hardening suite (`android/hardening_test.py`).
 5. Network failures: server down, timeouts, airplane mode during identify and logout (revocation retried later).

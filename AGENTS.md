@@ -153,8 +153,10 @@ Build hygiene: Rust builds stay `--locked`. If you are on the owner's machine, u
 Any change that could affect these needs a before/after measurement in the PR, labelled with where it was measured.
 
 ## 7. Prohibited without the owner's explicit approval
-- Starting any training run, data crawl or large download; expanding beyond 24 recognised classes. (The Wikidata catalogue
-  import is approved; re-running its `fetch` stage is a crawl: ask first, `build` is offline and fine.)
+- Starting any training run, data crawl or large download; expanding beyond 24 recognised classes. (2026-12-15: the owner
+  approved the embedding proof of concept, reports/embedding-recognition.md; each later stage, 500 cars and up, needs its
+  own approval after its report. The Wikidata catalogue import is approved; re-running its `fetch` stage is a crawl: ask
+  first, `build` is offline and fine.)
 - Adding runtime dependencies, Gradle, Android libraries, paid services, or any infrastructure that needs an account.
 - Changing protected files (`baselines/`, `taxonomy/pilot_unknown.csv`, `fresh_unknown.csv`, `pilot_other.csv`,
   `pilot_hardneg.csv`), the release key, the application id, or the licence position.

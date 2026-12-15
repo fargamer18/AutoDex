@@ -70,8 +70,10 @@ Nothing has been measured on a phone yet. Emulator figures are x86_64 under KVM 
 | Thermal behaviour over 10 minutes of repeated identification | `android/ondevice-bench.sh` (long mode, to add) | |
 
 ### Before the first run (open items)
-1. Rebuild `bench/ondevice` for `aarch64-unknown-linux-musl`: the binary in `/var/tmp/autodex/target-arm` dates from
-   2026-12-12, before recognition moved to `core/` (2026-12-13).
+1. ~~Rebuild `bench/ondevice` for ARM64~~ Done 2026-12-15 against the current `core/`: `bench/ondevice/build-arm64.sh`
+   (static `aarch64-unknown-linux-musl`, rust-lld, 3.6 MB). Functional check only: it ran 5 validation photos end to end
+   (model, plate detector, decode, hash) under QEMU user-mode emulation on the PC; emulated timings are not phone
+   figures. Run the phone benchmark with `BIN=<that path> android/ondevice-bench.sh`.
 2. Install the current development APK (`android/deploy-phone.sh`), which includes the 2026-12-15 Activity split.
 3. Start the phone backend (`ops/phone-backend.sh`) with the release server binary.
 4. Results go to `reports/phone-<date>.md`, each figure labelled "Galaxy A55 (ARM64)" or the device it came from.

@@ -2,7 +2,7 @@
 """End-to-end checks of a deployed AutoDex test backend (one with AUTODEX_TEST_DEPLOYMENT=1: development model, no XP).
 Standard library only.
 
-    AUTODEX_TEST_INVITES=code1,code2 python3 dev/verify_deployment.py https://autodex-beta.vercel.app
+    AUTODEX_TEST_INVITES=code1,code2 python3 dev/verify_deployment.py https://<test-backend>
 
 Needs two single-use invitation codes (the owner makes them: autodex-server add-invite 1). Creates two accounts with
 random names and passwords, exercises registration, login, sessions, identify/claim, XP, duplicates, friends, the
