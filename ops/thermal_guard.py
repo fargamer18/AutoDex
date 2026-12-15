@@ -28,8 +28,10 @@ STEPS = [None, 800, 500, 300, 200, 100]  # CPU quota in percent of one core; Non
 RESUME_STEP = 4                           # thaw at 200 %
 START_STEP = 2                            # new jobs start at 500 % and earn more only by staying below the resume mark
 GRACE_S = 120                             # wait this long for a job after start, and 30 s after the last one ends
-EXCLUDE = {"autodex-thermal", "autodex-thermal-validate", "autodex-usage", "autodex-poweroff-after-distill"}
-LIGHT = {"autodex-emu-backend", "autodex-phone-backend", "autodex-crawl"}
+# Not guarded at all. autodex-crawl is network-only (no measurable heat); guarding it would keep the guard, and boost off,
+# for the days a crawl runs. Its follow-up preparation unit starts the guard itself.
+EXCLUDE = {"autodex-thermal", "autodex-thermal-validate", "autodex-usage", "autodex-poweroff-after-distill", "autodex-crawl"}
+LIGHT = {"autodex-emu-backend", "autodex-phone-backend"}
 BREAKABLE = ("ml/train.py", "ml/teacher_probe.py", "ml/plates.py train", "ml/embed_poc.py extract", "ml/embed_poc.py heads",
              "ml/embed_poc.py eval", "ml/embed_train.py train")
 NOT_BREAKABLE = ("evaluate.py", "select_model", "package_model", "formats.py", "report.py", "bench/", "parity.py", "export.py",

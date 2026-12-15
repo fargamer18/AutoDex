@@ -59,9 +59,10 @@ def guard_lines(since):
 
 def phase_load():
     res = {"seconds": LOAD_S}; since = time.strftime("%F %T")
-    boost0 = g.BOOST.read_text().strip() if g.BOOST.exists() else None
     for u in ("autodex-thermaltest", "autodex-thermaltest-gpu"): ctl("stop", u); ctl("reset-failed", u)
-    ctl("stop", "autodex-thermal"); wait_gone("autodex-thermal", 30)
+    ctl("stop", "autodex-thermal"); wait_gone("autodex-thermal", 30); time.sleep(2)
+    # Read boost only after any earlier guard has gone: it restores boost on exit (2026-12-15 rerun read it while still off).
+    boost0 = g.BOOST.read_text().strip() if g.BOOST.exists() else None
     r = sh(str(ROOT / "ops/ensure-guard.sh")); res["guard_ready"] = r.returncode == 0   # as every launcher does: guard first
     sh("systemd-run", "--user", "--unit=autodex-thermaltest", "--description=AutoDex guard validation CPU load", "/usr/bin/python3", "-c", WORKER)
     if pathlib.Path(VENV).exists():
@@ -114,6 +115,11 @@ def phase_failsafe():
     ctl("stop", "autodex-thermal"); time.sleep(3)
     res["job_frozen_after_guard_stopped"] = g.frozen("autodex-thermaltest")
     ctl("thaw", "autodex-thermaltest"); ctl("stop", "autodex-thermaltest"); fake.unlink()
+    # Stopping the guard mid-job froze every intensive unit on purpose (e.g. a waiting autodex-stage500-prep): thaw them
+    # and hand them back to a fresh guard.
+    left = g.intensive(g.units())
+    for u in left: ctl("thaw", u)
+    if left: sh(str(ROOT / "ops/ensure-guard.sh")); res["handed_back_to_guard"] = left
     res["guard_log"] = guard_lines(since)
     return res
 

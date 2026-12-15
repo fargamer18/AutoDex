@@ -85,3 +85,13 @@ sha256; `ops/stage500_gate.sh` refuses to start training if the guard has change
   so with these marks a guarded job will often wait or run at a low quota. That is the owner's chosen trade.
 - Heat from programs outside AutoDex units (browser, games) cannot be throttled; the guard logs the busiest processes when
   it suspends.
+
+## Rerun after one guard change (11:03-11:19)
+
+The network-only crawl was removed from the guarded units: guarding it kept the guard alive, and boost off, for the days a
+crawl runs. Because the guard changed, the validation was rerun: every behaviour check passed (boost off throughout, mean
+2.74 GHz, **peak 67.4 C** CPU / 61 C GPU, 0 s at or above 85 C; all fail-safe checks). It is nevertheless **recorded as
+failed**: the validator read boost "before" while the crawl's earlier guard still held it off (that guard restored boost a
+second later), so "restored afterwards" compared against the wrong value. The validator is fixed; the result was not
+edited. `ops/stage500_prepare.sh` reruns the validation before the #63 gate whenever no pass is recorded for the current
+guard, so the training run still cannot start on an unvalidated guard.
