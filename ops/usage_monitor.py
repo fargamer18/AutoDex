@@ -8,8 +8,11 @@ WARN = float(os.environ.get("AUTODEX_USAGE_WARN", "50"))
 STATE = pathlib.Path.home() / ".local/state/autodex"
 VERCEL_DIR = pathlib.Path.home() / ".cache/autodex-vercel"   # linked project directory (deploy/vercel/deploy.sh)
 
+# The CLIs live in ~/.local/bin, which the systemd user manager's PATH does not include (the timer failed daily until 2026-12-15).
+ENV = {**os.environ, "PATH": f"{pathlib.Path.home() / '.local/bin'}:{os.environ.get('PATH', '/usr/bin:/bin')}"}
+
 def run(cmd, cwd=None):
-    r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=120)
+    r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=120, env=ENV)
     if r.returncode: raise RuntimeError(f"{cmd[0]} failed: {r.stderr.strip()[:200]}")
     return r.stdout
 
