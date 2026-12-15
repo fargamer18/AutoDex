@@ -36,6 +36,7 @@ development commit messages are summarised in the GitHub commit's message.
 | `b8fec6e` Collaboration workspace | 2026-12-14 | `778f26b` |
 | `c115cab` Server on libSQL; Vercel + Turso test backend | 2026-12-14 | `b7ef901` |
 | `c50aa16` Development model pays nothing; release backend prepared | 2026-12-14 | `91543a1` |
+| `699848e` Review response: format, lint, CI, Activity split, catalogue, retrieval index, docs | 2026-12-15 | `6d8feee` to `cd454ae` (16 commits, listed in its message) |
 
 The sync state (the last development and GitHub commits that match) is kept in the publication clone's `.git/`, outside
 the repository. Development commits made after the last sync appear on GitHub at the next `ops/publish.sh export`.
